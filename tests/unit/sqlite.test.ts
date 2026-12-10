@@ -6,6 +6,7 @@ import {
   exportRowsToJson,
   formatBlobPreview,
   quoteSqlIdent,
+  replaceDatabaseSafely,
   SAMPLE_DB_SQL,
 } from '../../src/lib/sqliteUtils';
 
@@ -64,5 +65,29 @@ describe('SQLite engine and export utilities', () => {
 
     expect(formatBlobPreview(new Uint8Array([0x0a, 0xff]))).toBe('0x0aff (2 B)');
     expect(quoteSqlIdent('my"table')).toBe('"my""table"');
+  });
+
+  it('preserves existing open database when loading an invalid non-SQLite buffer', async () => {
+    const wasmPath = path.resolve(process.cwd(), 'node_modules/sql.js/dist/sql-wasm.wasm');
+    const SQL = await initSqlJs({ locateFile: () => wasmPath });
+    const existingDb = new SQL.Database();
+    existingDb.run('CREATE TABLE items (id INTEGER PRIMARY KEY, label TEXT); INSERT INTO items VALUES (1, "kept");');
+
+    const garbage = new TextEncoder().encode('this is definitely not a sqlite database file');
+    try {
+      expect(() =>
+        replaceDatabaseSafely(
+          existingDb,
+          () => new SQL.Database(garbage),
+          (candidate) => candidate.exec('SELECT name FROM sqlite_master'),
+        ),
+      ).toThrow();
+
+      // Existing database must remain open and intact
+      const res = existingDb.exec('SELECT label FROM items WHERE id = 1');
+      expect(res[0].values[0][0]).toBe('kept');
+    } finally {
+      existingDb.close();
+    }
   });
 });

@@ -1236,7 +1236,7 @@ textarea {
   .grid-2,
   .grid-3,
   .sqlite-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .notepad-shell {

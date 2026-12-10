@@ -297,3 +297,95 @@ test('Notepad: persistence, zero-plaintext lock, cross-tab sync, Markdown XSS pr
 
   guards1.assertClean();
 });
+
+test('P0 regression: importing old backup clears unlocked secret from editor and never leaks it to localStorage', async ({
+  page,
+}) => {
+  const guards = attachGuards(page);
+  await page.goto('/#/notepad');
+  await page.evaluate(() => window.localStorage.clear());
+  await page.reload();
+
+  // 1. Create note X while unlocked with public draft text
+  await page.getByTestId('notepad-new-btn').click();
+  await page.getByTestId('notepad-title-input').fill('Backup Repro Note');
+  const cm = page.getByTestId('notepad-editor').locator('.cm-content');
+  await cm.click();
+  await page.keyboard.type('Public draft v1');
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+  await page.waitForTimeout(250);
+
+  // 2. Export backup JSON while note X is unlocked
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export JSON' }).click();
+  const download = await downloadPromise;
+  const backupPath = await download.path();
+  expect(backupPath).toBeTruthy();
+
+  // 3. Lock note X with password and type TOPSECRET
+  await page.getByTestId('notepad-lock-btn').click();
+  await page.getByTestId('notepad-lock-password').fill('secret-pw-123');
+  await page.getByTestId('notepad-lock-confirm').fill('secret-pw-123');
+  await page.getByTestId('notepad-lock-submit').click();
+  await expect(page.getByTestId('notepad-lock-now-btn')).toBeVisible();
+
+  await cm.click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' TOPSECRET');
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+  await page.waitForTimeout(250);
+
+  // Verify TOPSECRET is NOT in localStorage while locked
+  const storageWhileLocked = await page.evaluate(
+    () => window.localStorage.getItem('rbmj-notepad-notes-v1') ?? '',
+  );
+  expect(storageWhileLocked).not.toContain('TOPSECRET');
+
+  // 4. Import the old unlocked backup
+  await page.locator('input[type="file"][accept*=".json"]').setInputFiles(backupPath!);
+
+  // 5. Verify TOPSECRET is cleared from the editor immediately and old public draft is shown
+  await expect(page.getByTestId('notepad-editor').locator('.cm-content')).toContainText(
+    'Public draft v1',
+  );
+  await expect(page.getByTestId('notepad-editor').locator('.cm-content')).not.toContainText(
+    'TOPSECRET',
+  );
+
+  // 6. Type afterwards and verify TOPSECRET NEVER appears in editor or localStorage
+  await page.getByTestId('notepad-editor').locator('.cm-content').click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' safe-edit');
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+  await page.waitForTimeout(250);
+
+  const storageAfterImport = await page.evaluate(
+    () => window.localStorage.getItem('rbmj-notepad-notes-v1') ?? '',
+  );
+  expect(storageAfterImport).toContain('safe-edit');
+  expect(storageAfterImport).not.toContain('TOPSECRET');
+  await expect(page.getByTestId('notepad-editor').locator('.cm-content')).not.toContainText(
+    'TOPSECRET',
+  );
+
+  guards.assertClean();
+});
+
+test('SQLite Explorer has zero horizontal overflow at 375px mobile viewport', async ({ page }) => {
+  const guards = attachGuards(page);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/#/sqlite');
+
+  await page.getByTestId('sqlite-load-sample').click();
+  await expect(page.getByTestId('sqlite-schema-projects')).toBeVisible();
+  await page.getByTestId('sqlite-schema-projects').click();
+  await expect(page.getByTestId('sqlite-data-table')).toContainText('rbmj-tools');
+
+  const overflow = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth: window.innerWidth,
+  }));
+  expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.innerWidth);
+
+  guards.assertClean();
+});

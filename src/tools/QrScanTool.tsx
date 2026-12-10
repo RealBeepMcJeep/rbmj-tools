@@ -57,6 +57,7 @@ export default function QrScanTool() {
   const rafRef = useRef<number | null>(null);
   const pausedRef = useRef(false);
   const scanningRef = useRef(false);
+  const startRequestIdRef = useRef(0);
   const lastValueRef = useRef<string | null>(null);
   const lastScanTimeRef = useRef<number>(0);
 
@@ -119,6 +120,7 @@ export default function QrScanTool() {
   }, []);
 
   const stopCamera = useCallback(() => {
+    startRequestIdRef.current += 1;
     scanningRef.current = false;
     pausedRef.current = false;
     if (rafRef.current !== null) {
@@ -164,6 +166,7 @@ export default function QrScanTool() {
       }
 
       stopCamera();
+      const reqId = ++startRequestIdRef.current;
       setCameraState('starting');
 
       const chosenId = deviceIdOverride ?? selectedDeviceId;
@@ -171,22 +174,55 @@ export default function QrScanTool() {
         ? { deviceId: { exact: chosenId } }
         : { facingMode: { ideal: 'environment' } };
 
+      let acquiredStream: MediaStream | null = null;
+      const releaseAcquired = () => {
+        if (acquiredStream) {
+          for (const track of acquiredStream.getTracks()) {
+            track.stop();
+          }
+          if (videoRef.current && videoRef.current.srcObject === acquiredStream) {
+            videoRef.current.srcObject = null;
+          }
+          if (streamRef.current === acquiredStream) {
+            streamRef.current = null;
+          }
+          acquiredStream = null;
+        }
+      };
+
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
           video: videoConstraints,
           audio: false,
         });
-        streamRef.current = stream;
+        acquiredStream = stream;
+
+        if (startRequestIdRef.current !== reqId) {
+          releaseAcquired();
+          return;
+        }
 
         const video = videoRef.current;
         if (!video) {
+          releaseAcquired();
           stopCamera();
           return;
         }
+        streamRef.current = stream;
         video.srcObject = stream;
         await video.play();
 
+        if (startRequestIdRef.current !== reqId) {
+          releaseAcquired();
+          return;
+        }
+
         await refreshDevices();
+        if (startRequestIdRef.current !== reqId) {
+          releaseAcquired();
+          return;
+        }
+
         const activeTrack = stream.getVideoTracks()[0];
         const activeDeviceId = activeTrack?.getSettings().deviceId;
         if (activeDeviceId && !chosenId) {
@@ -194,17 +230,23 @@ export default function QrScanTool() {
         }
 
         const detector = await getDetector();
+        if (startRequestIdRef.current !== reqId) {
+          releaseAcquired();
+          return;
+        }
+
         scanningRef.current = true;
         pausedRef.current = false;
         setCameraState('scanning');
 
         let busy = false;
         const tick = async () => {
-          if (!scanningRef.current) return;
+          if (!scanningRef.current || startRequestIdRef.current !== reqId) return;
           if (!pausedRef.current && !busy && video.readyState >= 2) {
             busy = true;
             try {
               const results = await detector.detect(video);
+              if (startRequestIdRef.current !== reqId) return;
               for (const r of results) {
                 if (r.rawValue) {
                   recordScan(r.rawValue, r.format || 'qr_code', 'camera');
@@ -216,7 +258,7 @@ export default function QrScanTool() {
               busy = false;
             }
           }
-          if (scanningRef.current) {
+          if (scanningRef.current && startRequestIdRef.current === reqId) {
             rafRef.current = requestAnimationFrame(() => {
               void tick();
             });
@@ -227,12 +269,15 @@ export default function QrScanTool() {
           void tick();
         });
       } catch (err) {
-        stopCamera();
-        setError(
-          err instanceof Error
-            ? `Could not start camera: ${err.message}`
-            : 'Could not start camera.',
-        );
+        releaseAcquired();
+        if (startRequestIdRef.current === reqId) {
+          stopCamera();
+          setError(
+            err instanceof Error
+              ? `Could not start camera: ${err.message}`
+              : 'Could not start camera.',
+          );
+        }
       }
     },
     [getDetector, recordScan, refreshDevices, selectedDeviceId, stopCamera],

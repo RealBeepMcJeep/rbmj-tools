@@ -49,9 +49,11 @@ export function renderQrMatrixToCanvas(
   invert = false,
 ): HTMLCanvasElement {
   const modules = matrix.length;
+  const cellSize = Math.max(1, Math.floor(pixelSize / modules));
+  const exactSize = cellSize * modules;
   const canvas = document.createElement('canvas');
-  canvas.width = pixelSize;
-  canvas.height = pixelSize;
+  canvas.width = exactSize;
+  canvas.height = exactSize;
   const ctx = canvas.getContext('2d');
   if (!ctx) {
     throw new Error('Canvas 2D context is unavailable.');
@@ -60,19 +62,14 @@ export function renderQrMatrixToCanvas(
   const fg = invert ? '#ffffff' : '#000000';
   const bg = invert ? '#0d1117' : '#ffffff';
   ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, pixelSize, pixelSize);
+  ctx.fillRect(0, 0, exactSize, exactSize);
 
-  const scale = pixelSize / modules;
   ctx.fillStyle = fg;
   for (let y = 0; y < modules; y++) {
     const row = matrix[y];
     for (let x = 0; x < modules; x++) {
       if (row[x]) {
-        const px = Math.floor(x * scale);
-        const py = Math.floor(y * scale);
-        const pw = Math.ceil((x + 1) * scale) - px;
-        const ph = Math.ceil((y + 1) * scale) - py;
-        ctx.fillRect(px, py, pw, ph);
+        ctx.fillRect(x * cellSize, y * cellSize, cellSize, cellSize);
       }
     }
   }

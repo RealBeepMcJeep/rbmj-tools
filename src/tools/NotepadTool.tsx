@@ -212,10 +212,12 @@ export default function NotepadTool() {
   const [modalError, setModalError] = useState<string | null>(null);
   const [modalBusy, setModalBusy] = useState(false);
 
-  // Sync channel ref
+  // Sync channel ref & per-note autosave queues
   const channelRef = useRef<BroadcastChannel | null>(null);
-  const saveTimerRef = useRef<number | null>(null);
+  const saveTimersRef = useRef<Map<string, number>>(new Map());
+  const pendingSavesRef = useRef<Map<string, string>>(new Map());
   const suppressEditorChangeRef = useRef(false);
+  const [docResetNonce, setDocResetNonce] = useState(0);
 
   // CodeMirror refs
   const editorHostRef = useRef<HTMLDivElement | null>(null);
@@ -252,32 +254,148 @@ export default function NotepadTool() {
     }
   }, [activeId]);
 
-  // Apply remote note update cleanly (from BroadcastChannel or storage event)
-  const handleRemoteNoteUpsert = useCallback(async (incoming: StoredNote) => {
-    const prev = notesRef.current.find((n) => n.id === incoming.id);
-    if (prev && prev.rev >= incoming.rev && prev.updatedAt >= incoming.updatedAt) {
-      return;
+  const cancelPendingSave = useCallback((noteId: string) => {
+    const timer = saveTimersRef.current.get(noteId);
+    if (timer !== undefined) {
+      window.clearTimeout(timer);
+      saveTimersRef.current.delete(noteId);
     }
+    pendingSavesRef.current.delete(noteId);
+    if (pendingSavesRef.current.size === 0) {
+      setSaveState('saved');
+    }
+  }, []);
 
-    const merged = mergeUpsertNote(notesRef.current, incoming);
-    notesRef.current = merged;
-    setNotes(merged);
+  const flushNoteSave = useCallback(
+    (noteId: string) => {
+      const timer = saveTimersRef.current.get(noteId);
+      if (timer !== undefined) {
+        window.clearTimeout(timer);
+        saveTimersRef.current.delete(noteId);
+      }
+      const nextText = pendingSavesRef.current.get(noteId);
+      if (nextText === undefined) return;
+      pendingSavesRef.current.delete(noteId);
 
-    // If this note is protected and currently unlocked in RAM in this tab, decrypt incoming ciphertext live!
-    if (incoming.locked) {
-      const session = unlockedSessionsRef.current.get(incoming.id);
-      if (session && incoming.ciphertext) {
-        try {
-          const decrypted = await decryptWithKey(session.key, incoming.ciphertext);
-          setUnlockedPlaintexts((curr) => ({ ...curr, [incoming.id]: decrypted }));
-          if (incoming.id === activeIdRef.current && editorViewRef.current) {
-            suppressEditorChangeRef.current = true;
-            applyRemoteTextPreservingSelection(editorViewRef.current, decrypted);
-            suppressEditorChangeRef.current = false;
-            setLiveDocText(decrypted);
+      const target = notesRef.current.find((n) => n.id === noteId);
+      if (!target) {
+        if (pendingSavesRef.current.size === 0) setSaveState('saved');
+        return;
+      }
+
+      if (!target.locked) {
+        // Synchronous flush for plaintext notes (safe on pagehide/unmount/switch)
+        const updated: StoredNote = {
+          ...target,
+          content: nextText,
+          rev: target.rev + 1,
+          updatedAt: Date.now(),
+        };
+        const nextList = notesRef.current.map((n) => (n.id === noteId ? updated : n));
+        persistNotes(nextList);
+        postSync({ tabId: tabIdRef.current, type: 'note_upsert', note: updated });
+        if (pendingSavesRef.current.size === 0) setSaveState('saved');
+        setStatusError(null);
+        return;
+      }
+
+      const session = unlockedSessionsRef.current.get(noteId);
+      if (!session) {
+        if (pendingSavesRef.current.size === 0) setSaveState('saved');
+        return;
+      }
+      setUnlockedPlaintexts((curr) => ({ ...curr, [noteId]: nextText }));
+      void saveUnlockedProtectedNote(target, nextText, session)
+        .then((updated) => {
+          // Only commit if note wasn't replaced/locked out from under us
+          const latest = notesRef.current.find((n) => n.id === noteId);
+          if (!latest || !latest.locked || !unlockedSessionsRef.current.has(noteId)) {
+            return;
           }
-        } catch {
-          // Password changed in another tab -> lock this tab cleanly
+          const nextList = notesRef.current.map((n) => (n.id === noteId ? updated : n));
+          persistNotes(nextList);
+          postSync({ tabId: tabIdRef.current, type: 'note_upsert', note: updated });
+          setStatusError(null);
+        })
+        .catch((err) => {
+          setStatusError(err instanceof Error ? err.message : 'Autosave failed.');
+        })
+        .finally(() => {
+          if (pendingSavesRef.current.size === 0) setSaveState('saved');
+        });
+    },
+    [persistNotes, postSync],
+  );
+
+  const flushAllPendingSaves = useCallback(() => {
+    const ids = Array.from(pendingSavesRef.current.keys());
+    for (const id of ids) {
+      flushNoteSave(id);
+    }
+  }, [flushNoteSave]);
+
+  const evictSessionsForIds = useCallback(
+    (ids: Iterable<string>) => {
+      const idList = Array.from(ids);
+      if (idList.length === 0) return;
+      for (const id of idList) {
+        cancelPendingSave(id);
+        unlockedSessionsRef.current.delete(id);
+      }
+      setUnlockedPlaintexts((curr) => {
+        let changed = false;
+        const copy = { ...curr };
+        for (const id of idList) {
+          if (id in copy) {
+            delete copy[id];
+            changed = true;
+          }
+        }
+        return changed ? copy : curr;
+      });
+    },
+    [cancelPendingSave],
+  );
+
+  // Apply remote note update cleanly (from BroadcastChannel or storage event)
+  const handleRemoteNoteUpsert = useCallback(
+    async (incoming: StoredNote) => {
+      const merged = mergeUpsertNote(notesRef.current, incoming);
+      // Bail out early when mergeUpsertNote rejects a stale/lower-rev remote update
+      if (merged === notesRef.current) {
+        return;
+      }
+
+      cancelPendingSave(incoming.id);
+      notesRef.current = merged;
+      setNotes(merged);
+
+      // If this note is protected and currently unlocked in RAM in this tab, decrypt incoming ciphertext live!
+      if (incoming.locked) {
+        const session = unlockedSessionsRef.current.get(incoming.id);
+        if (session && incoming.ciphertext) {
+          try {
+            const decrypted = await decryptWithKey(session.key, incoming.ciphertext);
+            setUnlockedPlaintexts((curr) => ({ ...curr, [incoming.id]: decrypted }));
+            if (incoming.id === activeIdRef.current && editorViewRef.current) {
+              suppressEditorChangeRef.current = true;
+              applyRemoteTextPreservingSelection(editorViewRef.current, decrypted);
+              suppressEditorChangeRef.current = false;
+              setLiveDocText(decrypted);
+            }
+          } catch {
+            // Password changed in another tab -> lock this tab cleanly
+            unlockedSessionsRef.current.delete(incoming.id);
+            setUnlockedPlaintexts((curr) => {
+              const copy = { ...curr };
+              delete copy[incoming.id];
+              return copy;
+            });
+          }
+        }
+      } else {
+        // Note was unlocked/unprotected or updated as plaintext
+        if (incoming.id in unlockedPlaintextsRef.current) {
           unlockedSessionsRef.current.delete(incoming.id);
           setUnlockedPlaintexts((curr) => {
             const copy = { ...curr };
@@ -285,25 +403,16 @@ export default function NotepadTool() {
             return copy;
           });
         }
+        if (incoming.id === activeIdRef.current && editorViewRef.current) {
+          suppressEditorChangeRef.current = true;
+          applyRemoteTextPreservingSelection(editorViewRef.current, incoming.content);
+          suppressEditorChangeRef.current = false;
+          setLiveDocText(incoming.content);
+        }
       }
-    } else {
-      // Note was unlocked/unprotected or updated as plaintext
-      if (incoming.id in unlockedPlaintextsRef.current) {
-        unlockedSessionsRef.current.delete(incoming.id);
-        setUnlockedPlaintexts((curr) => {
-          const copy = { ...curr };
-          delete copy[incoming.id];
-          return copy;
-        });
-      }
-      if (incoming.id === activeIdRef.current && editorViewRef.current) {
-        suppressEditorChangeRef.current = true;
-        applyRemoteTextPreservingSelection(editorViewRef.current, incoming.content);
-        suppressEditorChangeRef.current = false;
-        setLiveDocText(incoming.content);
-      }
-    }
-  }, []);
+    },
+    [cancelPendingSave],
+  );
 
   // BroadcastChannel + storage event real-time cross-tab sync
   useEffect(() => {
@@ -317,6 +426,7 @@ export default function NotepadTool() {
         if (msg.type === 'note_upsert') {
           void handleRemoteNoteUpsert(msg.note);
         } else if (msg.type === 'note_delete') {
+          cancelPendingSave(msg.noteId);
           const remaining = notesRef.current.filter((n) => n.id !== msg.noteId);
           notesRef.current = remaining;
           setNotes(remaining);
@@ -330,11 +440,19 @@ export default function NotepadTool() {
             setActiveId(remaining[0]?.id ?? '');
           }
         } else if (msg.type === 'notes_replace') {
+          // Evict RAM sessions & pending saves for all replaced or removed note IDs
+          const idsToEvict = new Set<string>();
+          for (const existing of notesRef.current) idsToEvict.add(existing.id);
+          for (const incoming of msg.notes) idsToEvict.add(incoming.id);
+          evictSessionsForIds(idsToEvict);
+
           notesRef.current = msg.notes;
           setNotes(msg.notes);
           if (!msg.notes.some((n) => n.id === activeIdRef.current)) {
             setActiveId(msg.notes[0]?.id ?? '');
           }
+          // Force CodeMirror editor to remount cleanly with replaced note state
+          setDocResetNonce((n) => n + 1);
         }
       };
     }
@@ -343,7 +461,12 @@ export default function NotepadTool() {
       if (e.key !== NOTEPAD_STORAGE_KEY || !e.newValue) return;
       const incomingList = loadNotesFromStorage();
       const incomingIds = new Set(incomingList.map((n) => n.id));
-      // Remove notes deleted in another tab
+      const deletedIds = notesRef.current
+        .filter((n) => !incomingIds.has(n.id))
+        .map((n) => n.id);
+      if (deletedIds.length > 0) {
+        evictSessionsForIds(deletedIds);
+      }
       const withoutDeleted = notesRef.current.filter((n) => incomingIds.has(n.id));
       notesRef.current = withoutDeleted;
       setNotes(withoutDeleted);
@@ -358,59 +481,45 @@ export default function NotepadTool() {
       bc?.close();
       channelRef.current = null;
     };
-  }, [handleRemoteNoteUpsert]);
+  }, [cancelPendingSave, evictSessionsForIds, handleRemoteNoteUpsert]);
 
-  // Debounced autosave (~150 ms)
+  // Per-note debounced autosave (~150 ms)
   const scheduleSave = useCallback(
     (noteId: string, nextText: string) => {
       setSaveState('saving');
-      if (saveTimerRef.current !== null) {
-        window.clearTimeout(saveTimerRef.current);
+      pendingSavesRef.current.set(noteId, nextText);
+      const existingTimer = saveTimersRef.current.get(noteId);
+      if (existingTimer !== undefined) {
+        window.clearTimeout(existingTimer);
       }
-      saveTimerRef.current = window.setTimeout(async () => {
-        saveTimerRef.current = null;
-        const target = notesRef.current.find((n) => n.id === noteId);
-        if (!target) return;
-
-        try {
-          let updated: StoredNote;
-          if (target.locked) {
-            const session = unlockedSessionsRef.current.get(noteId);
-            if (!session) return;
-            setUnlockedPlaintexts((curr) => ({ ...curr, [noteId]: nextText }));
-            updated = await saveUnlockedProtectedNote(target, nextText, session);
-          } else {
-            updated = {
-              ...target,
-              content: nextText,
-              rev: target.rev + 1,
-              updatedAt: Date.now(),
-            };
-          }
-          const nextList = notesRef.current.map((n) => (n.id === noteId ? updated : n));
-          persistNotes(nextList);
-          postSync({ tabId: tabIdRef.current, type: 'note_upsert', note: updated });
-          setSaveState('saved');
-          setStatusError(null);
-        } catch (err) {
-          setStatusError(err instanceof Error ? err.message : 'Autosave failed.');
-          setSaveState('saved');
-        }
+      const timer = window.setTimeout(() => {
+        flushNoteSave(noteId);
       }, 150);
+      saveTimersRef.current.set(noteId, timer);
     },
-    [persistNotes, postSync],
+    [flushNoteSave],
   );
 
-  // Clean up pending save timer on unmount
+  // Flush pending saves on unmount, pagehide, and tab hide
   useEffect(() => {
-    return () => {
-      if (saveTimerRef.current !== null) {
-        window.clearTimeout(saveTimerRef.current);
+    const onPageHide = () => {
+      flushAllPendingSaves();
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        flushAllPendingSaves();
       }
     };
-  }, []);
+    window.addEventListener('pagehide', onPageHide);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.removeEventListener('pagehide', onPageHide);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      flushAllPendingSaves();
+    };
+  }, [flushAllPendingSaves]);
 
-  // Mount/re-mount CodeMirror when switching active note or unlocking/locking
+  // Mount/re-mount CodeMirror when switching active note, unlocking/locking, or after backup replace
   const activeNoteId = activeNote?.id ?? '';
   useEffect(() => {
     const host = editorHostRef.current;
@@ -447,9 +556,9 @@ export default function NotepadTool() {
         editorViewRef.current = null;
       }
     };
-    // Intentionally recreate editor only when switching note or lock view changes
+    // Intentionally recreate editor when switching note, changing lock view, or replacing via import/sync
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeNoteId, isLockedView]);
+  }, [activeNoteId, isLockedView, docResetNonce]);
 
   // Update CodeMirror theme compartment smoothly
   useEffect(() => {
@@ -501,9 +610,19 @@ export default function NotepadTool() {
   }, [effectiveLang, activeNoteId, isLockedView]);
 
   // Note CRUD actions
+  const selectNote = (noteId: string) => {
+    if (activeIdRef.current && activeIdRef.current !== noteId) {
+      flushNoteSave(activeIdRef.current);
+    }
+    setActiveId(noteId);
+    setUnlockPassword('');
+    setUnlockError(null);
+  };
+
   const handleNewNote = () => {
-    const n = createBlankNote(`Note ${notes.length + 1}`);
-    const next = [n, ...notes];
+    flushAllPendingSaves();
+    const n = createBlankNote(`Note ${notesRef.current.length + 1}`);
+    const next = [n, ...notesRef.current];
     persistNotes(next);
     postSync({ tabId: tabIdRef.current, type: 'note_upsert', note: n });
     setActiveId(n.id);
@@ -513,26 +632,34 @@ export default function NotepadTool() {
 
   const handleRename = (newTitle: string) => {
     if (!activeNote) return;
+    if (pendingSavesRef.current.has(activeNote.id)) {
+      flushNoteSave(activeNote.id);
+    }
+    const latest = notesRef.current.find((n) => n.id === activeNote.id) ?? activeNote;
     const updated: StoredNote = {
-      ...activeNote,
+      ...latest,
       title: newTitle,
-      rev: activeNote.rev + 1,
+      rev: latest.rev + 1,
       updatedAt: Date.now(),
     };
-    const next = notes.map((n) => (n.id === activeNote.id ? updated : n));
+    const next = notesRef.current.map((n) => (n.id === activeNote.id ? updated : n));
     persistNotes(next);
     postSync({ tabId: tabIdRef.current, type: 'note_upsert', note: updated });
   };
 
   const handleLanguageChange = (lang: NoteLanguageOption) => {
     if (!activeNote) return;
+    if (pendingSavesRef.current.has(activeNote.id)) {
+      flushNoteSave(activeNote.id);
+    }
+    const latest = notesRef.current.find((n) => n.id === activeNote.id) ?? activeNote;
     const updated: StoredNote = {
-      ...activeNote,
+      ...latest,
       language: lang,
-      rev: activeNote.rev + 1,
+      rev: latest.rev + 1,
       updatedAt: Date.now(),
     };
-    const next = notes.map((n) => (n.id === activeNote.id ? updated : n));
+    const next = notesRef.current.map((n) => (n.id === activeNote.id ? updated : n));
     persistNotes(next);
     postSync({ tabId: tabIdRef.current, type: 'note_upsert', note: updated });
   };
@@ -541,7 +668,8 @@ export default function NotepadTool() {
     if (!window.confirm(`Delete "${note.title || 'Untitled Note'}"? This cannot be undone.`)) {
       return;
     }
-    const remaining = notes.filter((n) => n.id !== note.id);
+    cancelPendingSave(note.id);
+    const remaining = notesRef.current.filter((n) => n.id !== note.id);
     unlockedSessionsRef.current.delete(note.id);
     setUnlockedPlaintexts((curr) => {
       const copy = { ...curr };
@@ -583,13 +711,29 @@ export default function NotepadTool() {
     }
   };
 
-  // Lock Now (evict RAM session & plaintext)
-  const handleLockNow = () => {
+  // Lock Now (flush any unsaved edits while session is alive, then evict RAM session & plaintext)
+  const handleLockNow = async () => {
     if (!activeNote || !activeNote.locked) return;
-    unlockedSessionsRef.current.delete(activeNote.id);
+    const noteId = activeNote.id;
+    const pendingText = pendingSavesRef.current.get(noteId);
+    cancelPendingSave(noteId);
+    if (pendingText !== undefined) {
+      const session = unlockedSessionsRef.current.get(noteId);
+      if (session) {
+        try {
+          const updated = await saveUnlockedProtectedNote(activeNote, pendingText, session);
+          const nextList = notesRef.current.map((n) => (n.id === noteId ? updated : n));
+          persistNotes(nextList);
+          postSync({ tabId: tabIdRef.current, type: 'note_upsert', note: updated });
+        } catch {
+          // Proceed with locking even if persistence failed
+        }
+      }
+    }
+    unlockedSessionsRef.current.delete(noteId);
     setUnlockedPlaintexts((curr) => {
       const copy = { ...curr };
-      delete copy[activeNote.id];
+      delete copy[noteId];
       return copy;
     });
     setLiveDocText('');
@@ -611,6 +755,7 @@ export default function NotepadTool() {
         setModalError('Passwords do not match.');
         return;
       }
+      cancelPendingSave(activeNote.id);
       setModalBusy(true);
       try {
         const plain = editorViewRef.current
@@ -635,6 +780,7 @@ export default function NotepadTool() {
         setModalBusy(false);
       }
     } else if (lockModalMode === 'remove') {
+      cancelPendingSave(activeNote.id);
       const plain = editorViewRef.current
         ? editorViewRef.current.state.doc.toString()
         : liveDocText;
@@ -655,7 +801,8 @@ export default function NotepadTool() {
   };
 
   const handleExportBackup = () => {
-    const json = exportNotesBackupJson(notes);
+    flushAllPendingSaves();
+    const json = exportNotesBackupJson(notesRef.current);
     downloadText(json, 'rbmj-notepad-backup.json', 'application/json;charset=utf-8');
   };
 
@@ -668,6 +815,13 @@ export default function NotepadTool() {
         setStatusError('Backup contained no valid notes.');
         return;
       }
+      // Evict RAM sessions, plaintexts, and pending saves for all replaced note IDs before merge
+      const replacedIds = imported.map((n) => n.id);
+      evictSessionsForIds(replacedIds);
+
+      // Flush any pending saves for non-replaced notes so nothing is dropped
+      flushAllPendingSaves();
+
       // Merge imported notes by ID (prefer imported)
       const byId = new Map<string, StoredNote>();
       for (const n of notesRef.current) byId.set(n.id, n);
@@ -676,6 +830,10 @@ export default function NotepadTool() {
       persistNotes(merged);
       postSync({ tabId: tabIdRef.current, type: 'notes_replace', notes: merged });
       setActiveId(imported[0].id);
+      // Force mounted CodeMirror editor to remount cleanly with imported note state
+      setDocResetNonce((n) => n + 1);
+      setUnlockPassword('');
+      setUnlockError(null);
       setStatusError(null);
     } catch (err) {
       setStatusError(err instanceof Error ? err.message : 'Failed to import backup JSON.');
@@ -761,11 +919,7 @@ export default function NotepadTool() {
                 type="button"
                 className={`note-item${note.id === activeNote?.id ? ' active' : ''}`}
                 data-testid={`note-item-${note.id}`}
-                onClick={() => {
-                  setActiveId(note.id);
-                  setUnlockPassword('');
-                  setUnlockError(null);
-                }}
+                onClick={() => selectNote(note.id)}
               >
                 <div className="row-between" style={{ width: '100%' }}>
                   <span
@@ -888,7 +1042,7 @@ export default function NotepadTool() {
                         type="button"
                         className="btn btn-secondary btn-sm"
                         data-testid="notepad-lock-now-btn"
-                        onClick={handleLockNow}
+                        onClick={() => void handleLockNow()}
                       >
                         <IconLock />
                         <span>Lock Now</span>
@@ -947,7 +1101,8 @@ export default function NotepadTool() {
                       <strong>This note is password-protected</strong>
                     </div>
                     <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>
-                      Encrypted with AES-256-GCM. Only ciphertext is stored in localStorage.
+                      Note body is encrypted with AES-256-GCM (zero body plaintext on disk). Note
+                      title and syntax setting remain visible in your local list.
                     </p>
                     <input
                       type="password"
@@ -1040,8 +1195,9 @@ export default function NotepadTool() {
               ) : (
                 <>
                   <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>
-                    Encrypts this note with AES-256-GCM (PBKDF2-SHA256). Plaintext is immediately
-                    removed from localStorage.
+                    Encrypts the note body with AES-256-GCM (PBKDF2-SHA256) so zero body plaintext
+                    is stored in localStorage. Note title and syntax setting remain visible in your
+                    local list.
                   </p>
                   <input
                     type="password"

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { Component, lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Layout } from './components/Layout';
 import { parseHashRoute, TOOL_BY_ID, type ToolRouteId } from './lib/routes';
 import {
@@ -29,6 +29,48 @@ function RouteLoader() {
       <span>Loading tool...</span>
     </div>
   );
+}
+
+interface ErrorBoundaryProps {
+  children: ReactNode;
+}
+
+interface ErrorBoundaryState {
+  error: Error | null;
+}
+
+class RouteErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
+  state: ErrorBoundaryState = { error: null };
+
+  static getDerivedStateFromError(error: Error): ErrorBoundaryState {
+    return { error };
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <div className="card stack" style={{ maxWidth: 520, margin: '40px auto' }}>
+          <strong style={{ fontSize: 16 }}>Unable to load this tool</strong>
+          <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 13.5 }}>
+            If this tab was open across a new deployment, reloading will fetch the latest assets.
+          </p>
+          <div className="alert alert-error mono" style={{ fontSize: 12 }}>
+            {this.state.error.message || 'Unexpected rendering error.'}
+          </div>
+          <div className="row">
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => window.location.reload()}
+            >
+              Reload app
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
 }
 
 export default function App() {
@@ -112,7 +154,9 @@ export default function App() {
   return (
     <ThemeContext.Provider value={{ mode: themeMode, resolved: resolvedTheme, setMode: setThemeMode }}>
       <Layout route={route} onNavigate={navigate}>
-        <Suspense fallback={<RouteLoader />}>{renderTool()}</Suspense>
+        <RouteErrorBoundary key={route}>
+          <Suspense fallback={<RouteLoader />}>{renderTool()}</Suspense>
+        </RouteErrorBoundary>
       </Layout>
     </ThemeContext.Provider>
   );

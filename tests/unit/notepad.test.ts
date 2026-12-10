@@ -120,7 +120,7 @@ describe('Notepad storage, encryption, detection, XSS protection, and sync', () 
     ).toBe('javascript');
   });
 
-  it('sanitizes XSS vectors in Markdown preview via DOMPurify', () => {
+  it('sanitizes XSS vectors and sets safe target/rel on external links in Markdown preview', () => {
     const hostile = `# Title
 
 <script>window.__xss = true;</script>
@@ -130,6 +130,12 @@ describe('Notepad storage, encryption, detection, XSS protection, and sync', () 
 [click me](javascript:alert(2))
 
 <a href="javascript:alert(3)">evil link</a>
+
+<a href="data:text/html,<script>alert(4)</script>">data link</a>
+
+[Safe External](https://example.com/docs)
+
+[Local Anchor](#section-1)
 
 \`\`\`mermaid
 flowchart LR
@@ -141,21 +147,31 @@ flowchart LR
     expect(rendered.html).not.toContain('<script');
     expect(rendered.html).not.toContain('onerror');
     expect(rendered.html).not.toContain('javascript:');
+    expect(rendered.html).not.toContain('data:text/html');
+    expect(rendered.html).toMatch(
+      /<a[^>]*href="https:\/\/example\.com\/docs"[^>]*target="_blank"[^>]*rel="noopener noreferrer"[^>]*>Safe External<\/a>/,
+    );
+    expect(rendered.html).toMatch(/<a href="#section-1">Local Anchor<\/a>/);
     expect(rendered.mermaidBlocks).toHaveLength(1);
     expect(rendered.mermaidBlocks[0].code).toContain('flowchart LR');
   });
 
-  it('merges cross-tab note revisions monotonically and rejects stale updates', () => {
+  it('merges cross-tab note revisions monotonically and rejects lower-rev updates by reference', () => {
     const base = createBlankNote('Synced');
     base.rev = 2;
+    base.updatedAt = 1000;
     base.content = 'v2';
 
-    const stale = { ...base, rev: 1, content: 'v1' };
-    const afterStale = mergeUpsertNote([base], stale);
+    const list = [base];
+    // Lower rev MUST be rejected even if updatedAt is newer, returning the exact same reference
+    const stale = { ...base, rev: 1, updatedAt: 9999, content: 'v1-stale' };
+    const afterStale = mergeUpsertNote(list, stale);
+    expect(afterStale).toBe(list);
     expect(afterStale[0].content).toBe('v2');
 
-    const newer = { ...base, rev: 3, content: 'v3' };
-    const afterNewer = mergeUpsertNote([base], newer);
+    const newer = { ...base, rev: 3, updatedAt: 2000, content: 'v3' };
+    const afterNewer = mergeUpsertNote(list, newer);
+    expect(afterNewer).not.toBe(list);
     expect(afterNewer[0].content).toBe('v3');
     expect(afterNewer[0].rev).toBe(3);
   });

@@ -3,6 +3,7 @@ import initSqlJs, { type Database, type SqlJsStatic } from 'sql.js';
 import sqlWasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
 import {
   quoteSqlIdent,
+  replaceDatabaseSafely,
   SAMPLE_DB_SQL,
   type SchemaObject,
   type SqlCellValue,
@@ -155,9 +156,14 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
     switch (req.type) {
       case 'loadBuffer': {
         const SQL = await getSql();
-        if (db) db.close();
-        db = new SQL.Database(new Uint8Array(req.buffer));
-        data = { schema: readSchema(db) };
+        const bytes = new Uint8Array(req.buffer);
+        const swapped = replaceDatabaseSafely(
+          db,
+          () => new SQL.Database(bytes),
+          (candidate) => readSchema(candidate),
+        );
+        db = swapped.db;
+        data = { schema: swapped.meta };
         break;
       }
       case 'loadSample': {

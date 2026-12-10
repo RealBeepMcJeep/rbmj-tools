@@ -243,6 +243,9 @@ export default function EncryptTool() {
                 id="enc-text-input"
                 className="textarea mono"
                 rows={8}
+                spellCheck={false}
+                autoCorrect="off"
+                autoCapitalize="off"
                 value={textInput}
                 onChange={(e) => setTextInput(e.target.value)}
                 placeholder={
@@ -298,6 +301,7 @@ export default function EncryptTool() {
                 readOnly
                 className="textarea mono"
                 rows={8}
+                spellCheck={false}
                 data-testid="encrypt-text-output"
                 value={textOutput}
                 placeholder="Result appears here..."

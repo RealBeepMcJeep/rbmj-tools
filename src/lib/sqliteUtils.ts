@@ -93,6 +93,33 @@ export function exportRowsToJson(columns: string[], rows: SqlCellValue[][]): str
   return JSON.stringify(records, null, 2);
 }
 
+export interface CloseableDatabase {
+  close(): void;
+}
+
+/**
+ * Opens and validates a replacement SQLite database before closing the current one,
+ * guaranteeing that an invalid/corrupted file never destroys the active session.
+ */
+export function replaceDatabaseSafely<TDb extends CloseableDatabase, TMeta>(
+  currentDb: TDb | null,
+  openNew: () => TDb,
+  validate: (candidate: TDb) => TMeta,
+): { db: TDb; meta: TMeta } {
+  const nextDb = openNew();
+  let meta: TMeta;
+  try {
+    meta = validate(nextDb);
+  } catch (err) {
+    nextDb.close();
+    throw err;
+  }
+  if (currentDb) {
+    currentDb.close();
+  }
+  return { db: nextDb, meta };
+}
+
 export const SAMPLE_DB_SQL = `
 CREATE TABLE projects (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

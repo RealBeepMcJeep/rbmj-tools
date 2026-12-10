@@ -16,7 +16,26 @@ export interface RenderedMarkdown {
   mermaidBlocks: Array<{ id: string; code: string }>;
 }
 
+let linkHookInstalled = false;
+
+function ensureExternalLinkHook(): void {
+  if (linkHookInstalled) return;
+  linkHookInstalled = true;
+  DOMPurify.addHook('afterSanitizeAttributes', (node) => {
+    if (node.tagName === 'A') {
+      const href = (node.getAttribute('href') || '').trim();
+      if (/^https?:\/\//i.test(href)) {
+        node.setAttribute('target', '_blank');
+        node.setAttribute('rel', 'noopener noreferrer');
+      } else {
+        node.removeAttribute('target');
+      }
+    }
+  });
+}
+
 export function renderSafeMarkdown(source: string): RenderedMarkdown {
+  ensureExternalLinkHook();
   const mermaidBlocks: Array<{ id: string; code: string }> = [];
 
   const renderer = new Renderer();

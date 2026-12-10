@@ -360,6 +360,9 @@ export default function GpgTool() {
                 id="gpg-priv-key"
                 className="textarea mono"
                 rows={6}
+                spellCheck={false}
+                autoCorrect="off"
+                autoCapitalize="off"
                 value={privateKeyText}
                 onChange={(e) => setPrivateKeyText(e.target.value)}
                 onDragOver={(e) => e.preventDefault()}

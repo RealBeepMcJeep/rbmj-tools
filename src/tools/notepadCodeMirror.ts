@@ -1,4 +1,4 @@
-import { Compartment, EditorState, type Extension } from '@codemirror/state';
+import { Compartment, EditorState, Transaction, type Extension } from '@codemirror/state';
 import { EditorView, drawSelection, highlightActiveLine, keymap, lineNumbers } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { searchKeymap, highlightSelectionMatches } from '@codemirror/search';
@@ -243,5 +243,6 @@ export function applyRemoteTextPreservingSelection(view: EditorView, nextText: s
       insert: nextText.slice(prefix, nextEnd),
     },
     selection: { anchor, head },
+    annotations: Transaction.addToHistory.of(false),
   });
 }
