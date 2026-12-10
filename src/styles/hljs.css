@@ -1,0 +1,96 @@
+/* Highlight.js theme tokens adapted for both GitHub Dark & GitHub Light */
+[data-theme='dark'] .hljs {
+  color: #e6edf3;
+}
+[data-theme='dark'] .hljs-comment,
+[data-theme='dark'] .hljs-quote {
+  color: #8b949e;
+  font-style: italic;
+}
+[data-theme='dark'] .hljs-keyword,
+[data-theme='dark'] .hljs-selector-tag,
+[data-theme='dark'] .hljs-subst {
+  color: #ff7b72;
+}
+[data-theme='dark'] .hljs-string,
+[data-theme='dark'] .hljs-doctag,
+[data-theme='dark'] .hljs-regexp {
+  color: #a5d6ff;
+}
+[data-theme='dark'] .hljs-number,
+[data-theme='dark'] .hljs-literal,
+[data-theme='dark'] .hljs-variable,
+[data-theme='dark'] .hljs-template-variable,
+[data-theme='dark'] .hljs-attr {
+  color: #79c0ff;
+}
+[data-theme='dark'] .hljs-title,
+[data-theme='dark'] .hljs-section,
+[data-theme='dark'] .hljs-title\.function_ {
+  color: #d2a8ff;
+}
+[data-theme='dark'] .hljs-built_in,
+[data-theme='dark'] .hljs-type,
+[data-theme='dark'] .hljs-class .hljs-title {
+  color: #ffa657;
+}
+[data-theme='dark'] .hljs-tag,
+[data-theme='dark'] .hljs-name {
+  color: #7ee787;
+}
+[data-theme='dark'] .hljs-addition {
+  color: #aff5b4;
+  background: rgba(46, 160, 67, 0.2);
+}
+[data-theme='dark'] .hljs-deletion {
+  color: #ffdcd7;
+  background: rgba(248, 81, 73, 0.2);
+}
+
+[data-theme='light'] .hljs {
+  color: #24292f;
+}
+[data-theme='light'] .hljs-comment,
+[data-theme='light'] .hljs-quote {
+  color: #6e7781;
+  font-style: italic;
+}
+[data-theme='light'] .hljs-keyword,
+[data-theme='light'] .hljs-selector-tag,
+[data-theme='light'] .hljs-subst {
+  color: #cf222e;
+}
+[data-theme='light'] .hljs-string,
+[data-theme='light'] .hljs-doctag,
+[data-theme='light'] .hljs-regexp {
+  color: #0a3069;
+}
+[data-theme='light'] .hljs-number,
+[data-theme='light'] .hljs-literal,
+[data-theme='light'] .hljs-variable,
+[data-theme='light'] .hljs-template-variable,
+[data-theme='light'] .hljs-attr {
+  color: #0550ae;
+}
+[data-theme='light'] .hljs-title,
+[data-theme='light'] .hljs-section,
+[data-theme='light'] .hljs-title\.function_ {
+  color: #8250df;
+}
+[data-theme='light'] .hljs-built_in,
+[data-theme='light'] .hljs-type,
+[data-theme='light'] .hljs-class .hljs-title {
+  color: #953800;
+}
+[data-theme='light'] .hljs-tag,
+[data-theme='light'] .hljs-name {
+  color: #116329;
+}
+[data-theme='light'] .hljs-addition {
+  color: #116329;
+  background: #dafbe1;
+}
+[data-theme='light'] .hljs-deletion {
+  color: #82071e;
+  background: #ffebe9;
+}
