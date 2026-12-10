@@ -136,7 +136,7 @@ test('Password Encrypt tool: encrypt -> decrypt round-trip and wrong password er
   guards.assertClean();
 });
 
-test('QR Generate renders SVG and QR Scanner decodes generated QR PNG locally via ZXing WASM', async ({
+test('QR Generate renders SVG and QR Scanner decodes generated QR PNG locally', async ({
   page,
 }) => {
   const guards = attachGuards(page);
@@ -151,10 +151,41 @@ test('QR Generate renders SVG and QR Scanner decodes generated QR PNG locally vi
   const qrPngBuffer = await page.getByTestId('qr-svg-preview').screenshot();
 
   await page.goto('/#/qr-scan');
-  await expect(page.getByText('ZXing WASM Ready (Local)')).toBeVisible();
+  await expect(page.getByTestId('qr-engine-badge')).toContainText(
+    /Scanner engine: (Native BarcodeDetector|ZXing WASM \(Local\))/,
+  );
+  await expect(page.getByTestId('qr-wasm-warning')).toHaveCount(0);
 
   await page.locator('#qr-file-input').setInputFiles({
     name: 'test-qr.png',
+    mimeType: 'image/png',
+    buffer: qrPngBuffer,
+  });
+
+  await expect(page.getByTestId('qr-latest-result')).toHaveText(qrPayload);
+
+  guards.assertClean();
+});
+
+test('QR Scanner uses locally bundled ZXing WASM when native BarcodeDetector is absent', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Reflect.deleteProperty(globalThis, 'BarcodeDetector');
+  });
+  const guards = attachGuards(page);
+  await page.goto('/#/qr-generate');
+
+  const qrPayload = 'https://realbeepmcjeep.github.io/rbmj-tools/?zxing=ok';
+  await page.locator('#qr-text-input').fill(qrPayload);
+  const qrPngBuffer = await page.getByTestId('qr-svg-preview').screenshot();
+
+  await page.goto('/#/qr-scan');
+  await expect(page.getByTestId('qr-engine-badge')).toContainText('ZXing WASM (Local)');
+  await expect(page.getByTestId('qr-wasm-warning')).toHaveCount(0);
+
+  await page.locator('#qr-file-input').setInputFiles({
+    name: 'test-qr-zxing.png',
     mimeType: 'image/png',
     buffer: qrPngBuffer,
   });
@@ -386,6 +417,83 @@ test('SQLite Explorer has zero horizontal overflow at 375px mobile viewport', as
     innerWidth: window.innerWidth,
   }));
   expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.innerWidth);
+
+  guards.assertClean();
+});
+
+test('WebAssembly disabled (hardened Firefox mode): all routes load cleanly, QR pure-JS decodes, SQLite sql-asm runs, and warning banners render', async ({
+  page,
+}) => {
+  // Simulate hardened Firefox (javascript.options.wasm = false, no native BarcodeDetector)
+  await page.addInitScript(() => {
+    Reflect.deleteProperty(globalThis, 'WebAssembly');
+    Reflect.deleteProperty(globalThis, 'BarcodeDetector');
+  });
+
+  const guards = attachGuards(page);
+
+  // 1. Every route loads with 0 console errors, 0 uncaught page errors, and 0 external requests
+  for (const hash of ALL_ROUTES) {
+    await page.goto(`/${hash}`);
+    await expect(page.locator('main h1').first()).toBeVisible();
+  }
+
+  // Confirm WebAssembly is genuinely undefined in page context
+  const wasmType = await page.evaluate(() => typeof globalThis.WebAssembly);
+  expect(wasmType).toBe('undefined');
+
+  // 2. Generate a QR PNG, then decode it on #/qr-scan using the pure-JS fallback
+  await page.goto('/#/qr-generate');
+  const qrPayload = 'https://realbeepmcjeep.github.io/rbmj-tools/?no-wasm=pure-js';
+  await page.locator('#qr-text-input').fill(qrPayload);
+  await expect(page.getByTestId('qr-svg-preview').locator('svg')).toBeVisible();
+  const qrPngBuffer = await page.getByTestId('qr-svg-preview').screenshot();
+
+  await page.goto('/#/qr-scan');
+  await expect(page.getByTestId('qr-engine-badge')).toContainText(
+    'Pure JS fallback (WebAssembly disabled)',
+  );
+  const qrWarning = page.getByTestId('qr-wasm-warning');
+  await expect(qrWarning).toBeVisible();
+  await expect(qrWarning).toHaveClass(/alert-warning/);
+  await expect(qrWarning).toContainText('WebAssembly is disabled');
+  await expect(qrWarning).toContainText('pure-JS fallback mode');
+  await expect(qrWarning).toContainText('javascript.options.wasm = true');
+
+  await page.locator('#qr-file-input').setInputFiles({
+    name: 'no-wasm-qr.png',
+    mimeType: 'image/png',
+    buffer: qrPngBuffer,
+  });
+  await expect(page.getByTestId('qr-latest-result')).toHaveText(qrPayload);
+
+  // 3. SQLite Explorer shows prominent warning banner and executes queries in pure-JS sql-asm.js worker under strict CSP
+  await page.goto('/#/sqlite');
+  const sqliteWarning = page.getByTestId('sqlite-wasm-warning');
+  await expect(sqliteWarning).toBeVisible();
+  await expect(sqliteWarning).toHaveClass(/alert-warning/);
+  await expect(sqliteWarning).toContainText('WebAssembly is disabled');
+  await expect(sqliteWarning).toContainText('pure-JS fallback mode');
+  await expect(sqliteWarning).toContainText('javascript.options.wasm = true');
+  await expect(page.getByTestId('sqlite-engine-badge')).toContainText(
+    'Pure JS fallback (WebAssembly disabled)',
+  );
+
+  await page.getByTestId('sqlite-load-sample').click();
+  await expect(page.getByTestId('sqlite-schema-projects')).toBeVisible();
+  await expect(page.getByTestId('sqlite-schema-tasks')).toBeVisible();
+  await page.getByTestId('sqlite-schema-projects').click();
+  await expect(page.getByTestId('sqlite-data-table')).toContainText('rbmj-tools');
+
+  await page
+    .getByTestId('sqlite-query-input')
+    .fill("SELECT name, owner FROM projects WHERE status = 'active' ORDER BY id;");
+  await page.getByTestId('sqlite-run-query').click();
+
+  const results = page.getByTestId('sqlite-query-results');
+  await expect(results).toContainText('rbmj-tools');
+  await expect(results).toContainText('offline-vault');
+  await expect(results).not.toContainText('field-notes');
 
   guards.assertClean();
 });

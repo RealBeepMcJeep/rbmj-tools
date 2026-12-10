@@ -90,4 +90,38 @@ describe('SQLite engine and export utilities', () => {
       existingDb.close();
     }
   });
+
+  it('runs pure-JS sql-asm-memory-growth fallback with WebAssembly undefined', async () => {
+    const originalWasm = globalThis.WebAssembly;
+    try {
+      Reflect.deleteProperty(globalThis, 'WebAssembly');
+      expect(typeof globalThis.WebAssembly).toBe('undefined');
+
+      const mod = (await import('sql.js/dist/sql-asm-memory-growth.js')) as unknown as {
+        default?: typeof initSqlJs;
+      };
+      const initAsmSql =
+        typeof mod.default === 'function'
+          ? mod.default
+          : (mod as unknown as typeof initSqlJs);
+      const SQL = await initAsmSql();
+      const db = new SQL.Database();
+      try {
+        db.run(SAMPLE_DB_SQL);
+        const res = db.exec("SELECT name FROM projects WHERE status = 'active' ORDER BY id");
+        expect(res[0].values).toEqual([['rbmj-tools'], ['offline-vault']]);
+
+        const bytes = db.export();
+        expect(bytes.length).toBeGreaterThan(1024);
+      } finally {
+        db.close();
+      }
+    } finally {
+      Object.defineProperty(globalThis, 'WebAssembly', {
+        value: originalWasm,
+        writable: true,
+        configurable: true,
+      });
+    }
+  });
 });

@@ -1,25 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
-import { BarcodeDetector, prepareZXingModule } from 'barcode-detector/ponyfill';
-import zxingReaderWasmUrl from 'zxing-wasm/reader/zxing_reader.wasm?url';
 import { CopyButton } from '../components/CopyButton';
 import { ToolIcon } from '../components/Icons';
-
-// Configure barcode-detector / zxing-wasm to load ONLY the locally bundled WASM binary.
-let zxingConfigured = false;
-function ensureLocalZXing(): void {
-  if (zxingConfigured) return;
-  zxingConfigured = true;
-  prepareZXingModule({
-    overrides: {
-      locateFile: (path: string, prefix: string) => {
-        if (path.endsWith('.wasm')) {
-          return zxingReaderWasmUrl;
-        }
-        return prefix + path;
-      },
-    },
-  });
-}
+import { createQrScannerEngine, type QrScannerEngine } from '../lib/qrDecoder';
 
 interface ScanEntry {
   id: string;
@@ -42,7 +24,7 @@ function getSafeHttpUrl(value: string): string | null {
 }
 
 export default function QrScanTool() {
-  const [detectorReady, setDetectorReady] = useState(false);
+  const [engine, setEngine] = useState<QrScannerEngine | null>(null);
   const [cameraState, setCameraState] = useState<'idle' | 'starting' | 'scanning' | 'paused'>('idle');
   const [cameras, setCameras] = useState<MediaDeviceInfo[]>([]);
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>('');
@@ -53,7 +35,7 @@ export default function QrScanTool() {
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const detectorRef = useRef<InstanceType<typeof BarcodeDetector> | null>(null);
+  const enginePromiseRef = useRef<Promise<QrScannerEngine> | null>(null);
   const rafRef = useRef<number | null>(null);
   const pausedRef = useRef(false);
   const scanningRef = useRef(false);
@@ -61,37 +43,31 @@ export default function QrScanTool() {
   const lastValueRef = useRef<string | null>(null);
   const lastScanTimeRef = useRef<number>(0);
 
-  const getDetector = useCallback(async () => {
-    ensureLocalZXing();
-    if (!detectorRef.current) {
-      detectorRef.current = new BarcodeDetector({ formats: ['qr_code'] });
+  const getEngine = useCallback(async () => {
+    if (!enginePromiseRef.current) {
+      enginePromiseRef.current = createQrScannerEngine();
     }
-    return detectorRef.current;
+    const resolved = await enginePromiseRef.current;
+    setEngine(resolved);
+    return resolved;
   }, []);
 
-  // Pre-configure local WASM on mount
+  // Initialize best available scanner engine on mount (native -> ZXing WASM -> pure-JS fallback)
   useEffect(() => {
-    ensureLocalZXing();
     let active = true;
-    prepareZXingModule({
-      overrides: {
-        locateFile: (path: string, prefix: string) =>
-          path.endsWith('.wasm') ? zxingReaderWasmUrl : prefix + path,
-      },
-      fireImmediately: true,
-    })
-      .then(() => {
-        if (active) setDetectorReady(true);
+    void getEngine()
+      .then((resolved) => {
+        if (active) setEngine(resolved);
       })
       .catch((err) => {
         if (active) {
-          setError(err instanceof Error ? err.message : 'Failed to initialize ZXing WASM.');
+          setError(err instanceof Error ? err.message : 'Failed to initialize QR scanner.');
         }
       });
     return () => {
       active = false;
     };
-  }, []);
+  }, [getEngine]);
 
   const recordScan = useCallback((value: string, format: string, source: 'camera' | 'image') => {
     const now = Date.now();
@@ -229,7 +205,7 @@ export default function QrScanTool() {
           setSelectedDeviceId(activeDeviceId);
         }
 
-        const detector = await getDetector();
+        const activeEngine = await getEngine();
         if (startRequestIdRef.current !== reqId) {
           releaseAcquired();
           return;
@@ -240,12 +216,22 @@ export default function QrScanTool() {
         setCameraState('scanning');
 
         let busy = false;
+        let lastFrameAt = 0;
+        const minFrameIntervalMs = activeEngine.kind === 'pure-js' ? 150 : 0;
+
         const tick = async () => {
           if (!scanningRef.current || startRequestIdRef.current !== reqId) return;
-          if (!pausedRef.current && !busy && video.readyState >= 2) {
+          const now = performance.now();
+          if (
+            !pausedRef.current &&
+            !busy &&
+            video.readyState >= 2 &&
+            now - lastFrameAt >= minFrameIntervalMs
+          ) {
             busy = true;
+            lastFrameAt = now;
             try {
-              const results = await detector.detect(video);
+              const results = await activeEngine.detectVideo(video);
               if (startRequestIdRef.current !== reqId) return;
               for (const r of results) {
                 if (r.rawValue) {
@@ -280,7 +266,7 @@ export default function QrScanTool() {
         }
       }
     },
-    [getDetector, recordScan, refreshDevices, selectedDeviceId, stopCamera],
+    [getEngine, recordScan, refreshDevices, selectedDeviceId, stopCamera],
   );
 
   const togglePause = () => {
@@ -299,10 +285,10 @@ export default function QrScanTool() {
     async (blob: Blob) => {
       setError(null);
       try {
-        const detector = await getDetector();
+        const activeEngine = await getEngine();
         const bitmap = await createImageBitmap(blob);
         try {
-          const results = await detector.detect(bitmap);
+          const results = await activeEngine.detectImage(bitmap);
           if (results.length === 0) {
             setError('No QR code was detected in that image.');
           } else {
@@ -321,7 +307,7 @@ export default function QrScanTool() {
         );
       }
     },
-    [getDetector, recordScan],
+    [getEngine, recordScan],
   );
 
   // Global paste handler for screenshots (Cmd/Ctrl+V)
@@ -365,14 +351,35 @@ export default function QrScanTool() {
             QR Code Scanner
           </h1>
           <p className="tool-subtitle">
-            Scan via camera, uploaded image, drag-and-drop, or clipboard paste (⌘V / Ctrl+V) using
-            locally bundled ZXing WebAssembly.
+            Scan via camera, uploaded image, drag-and-drop, or clipboard paste (⌘V / Ctrl+V) 100%
+            locally in your browser.
           </p>
         </div>
-        <span className={`badge ${detectorReady ? 'badge-success' : ''}`}>
-          {detectorReady ? 'ZXing WASM Ready (Local)' : 'Loading Local WASM...'}
+        <span
+          className={`badge ${
+            !engine ? '' : engine.kind === 'pure-js' ? 'badge-warning' : 'badge-success'
+          }`}
+          data-testid="qr-engine-badge"
+        >
+          {engine ? engine.label : 'Initializing Scanner...'}
         </span>
       </div>
+
+      {engine?.kind === 'pure-js' && (
+        <div className="alert alert-warning" role="status" data-testid="qr-wasm-warning">
+          <strong>
+            {engine.fallbackReason === 'wasm-init-failed'
+              ? 'WebAssembly could not initialize — running in pure-JS fallback mode.'
+              : 'WebAssembly is disabled in your browser — running in pure-JS fallback mode.'}
+          </strong>{' '}
+          QR scanning still works 100% locally via pure JavaScript, but performance is reduced and
+          tolerance for low-light, blurry, or angled QR codes is lower than ZXing WebAssembly.
+          Enabling WebAssembly (for example, setting{' '}
+          <code className="mono">javascript.options.wasm = true</code> in Firefox{' '}
+          <code className="mono">about:config</code> or adjusting site privacy settings) restores
+          full speed.
+        </div>
+      )}
 
       {error && <div className="alert alert-error">{error}</div>}
 

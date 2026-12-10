@@ -12,7 +12,14 @@ import {
   type SqlTableResult,
   type TableColumnInfo,
 } from '../lib/sqliteUtils';
-import type { WorkerPayload, WorkerRequest, WorkerResponse } from './sqlite.worker';
+import { isWebAssemblyAvailable } from '../lib/wasmSupport';
+import type {
+  SqliteEngineKind,
+  SqliteFallbackReason,
+  WorkerPayload,
+  WorkerRequest,
+  WorkerResponse,
+} from './sqlite.worker';
 
 const PAGE_SIZE = 100;
 
@@ -23,6 +30,13 @@ export default function SqliteTool() {
     Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>
   >(new Map());
 
+  const [wasmAvailable] = useState<boolean>(() => isWebAssemblyAvailable());
+  const [engineKind, setEngineKind] = useState<SqliteEngineKind | null>(() =>
+    isWebAssemblyAvailable() ? null : 'pure-js',
+  );
+  const [fallbackReason, setFallbackReason] = useState<SqliteFallbackReason>(() =>
+    isWebAssemblyAvailable() ? null : 'wasm-disabled',
+  );
   const [dbName, setDbName] = useState<string | null>(null);
   const [schema, setSchema] = useState<SchemaObject[]>([]);
   const [selectedObject, setSelectedObject] = useState<string | null>(null);
@@ -166,7 +180,13 @@ export default function SqliteTool() {
     setQueryError(null);
     setQueryResult(null);
     try {
-      const res = await sendWorker<{ schema: SchemaObject[] }>({ type: 'loadSample' });
+      const res = await sendWorker<{
+        schema: SchemaObject[];
+        engine: SqliteEngineKind;
+        fallbackReason: SqliteFallbackReason;
+      }>({ type: 'loadSample', preferPureJs: !wasmAvailable });
+      setEngineKind(res.engine);
+      setFallbackReason(res.fallbackReason);
       setDbName('sample.sqlite');
       setSchema(res.schema);
       const firstTable = res.schema.find((o) => o.type === 'table')?.name ?? null;
@@ -189,10 +209,13 @@ export default function SqliteTool() {
     setQueryResult(null);
     try {
       const buffer = await file.arrayBuffer();
-      const res = await sendWorker<{ schema: SchemaObject[] }>(
-        { type: 'loadBuffer', buffer },
-        [buffer],
-      );
+      const res = await sendWorker<{
+        schema: SchemaObject[];
+        engine: SqliteEngineKind;
+        fallbackReason: SqliteFallbackReason;
+      }>({ type: 'loadBuffer', buffer, preferPureJs: !wasmAvailable }, [buffer]);
+      setEngineKind(res.engine);
+      setFallbackReason(res.fallbackReason);
       setDbName(file.name);
       setSchema(res.schema);
       const firstTable = res.schema.find((o) => o.type === 'table' || o.type === 'view')?.name ?? null;
@@ -351,11 +374,23 @@ export default function SqliteTool() {
           </h1>
           <p className="tool-subtitle">
             Inspect schemas, paginate tables, and run arbitrary SQL inside a dedicated Web Worker
-            using locally bundled sql.js WASM.
+            using locally bundled sql.js.
           </p>
         </div>
 
         <div className="row">
+          {engineKind && (
+            <span
+              className={`badge ${engineKind === 'pure-js' ? 'badge-warning' : 'badge-success'}`}
+              data-testid="sqlite-engine-badge"
+            >
+              {engineKind === 'pure-js'
+                ? fallbackReason === 'wasm-init-failed'
+                  ? 'Engine: Pure JS fallback (WASM unavailable)'
+                  : 'Engine: Pure JS fallback (WebAssembly disabled)'
+                : 'Engine: SQLite WASM (Local)'}
+            </span>
+          )}
           <button
             type="button"
             className="btn btn-primary"
@@ -400,6 +435,22 @@ export default function SqliteTool() {
           </button>
         </div>
       </div>
+
+      {engineKind === 'pure-js' && (
+        <div className="alert alert-warning" role="status" data-testid="sqlite-wasm-warning">
+          <strong>
+            {fallbackReason === 'wasm-init-failed'
+              ? 'WebAssembly could not initialize — running in pure-JS fallback mode.'
+              : 'WebAssembly is disabled in your browser — running in pure-JS fallback mode.'}
+          </strong>{' '}
+          SQLite Explorer still works 100% locally via pure JavaScript (
+          <code className="mono">sql-asm.js</code>), with reduced performance (slower startup and
+          queries on large databases). Enabling WebAssembly (for example, setting{' '}
+          <code className="mono">javascript.options.wasm = true</code> in Firefox{' '}
+          <code className="mono">about:config</code> or adjusting site privacy settings) restores
+          full speed.
+        </div>
+      )}
 
       {!dbName ? (
         <div

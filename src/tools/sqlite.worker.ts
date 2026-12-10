@@ -1,6 +1,5 @@
 /// <reference lib="webworker" />
-import initSqlJs, { type Database, type SqlJsStatic } from 'sql.js';
-import sqlWasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
+import type { Database, SqlJsStatic } from 'sql.js';
 import {
   quoteSqlIdent,
   replaceDatabaseSafely,
@@ -9,10 +8,14 @@ import {
   type SqlCellValue,
   type TableColumnInfo,
 } from '../lib/sqliteUtils';
+import { isWebAssemblyAvailable } from '../lib/wasmSupport';
+
+export type SqliteEngineKind = 'wasm' | 'pure-js';
+export type SqliteFallbackReason = 'wasm-disabled' | 'wasm-init-failed' | null;
 
 export type WorkerPayload =
-  | { type: 'loadBuffer'; buffer: ArrayBuffer }
-  | { type: 'loadSample' }
+  | { type: 'loadBuffer'; buffer: ArrayBuffer; preferPureJs?: boolean }
+  | { type: 'loadSample'; preferPureJs?: boolean }
   | { type: 'getSchema' }
   | {
       type: 'getTablePage';
@@ -34,13 +37,62 @@ export type WorkerResponse =
   | { id: number; ok: true; data: unknown }
   | { id: number; ok: false; error: string };
 
-let sqlPromise: Promise<SqlJsStatic> | null = null;
+interface SqlRuntime {
+  SQL: SqlJsStatic;
+  engine: SqliteEngineKind;
+  fallbackReason: SqliteFallbackReason;
+}
+
+let sqlPromise: Promise<SqlRuntime> | null = null;
 let db: Database | null = null;
 
-function getSql(): Promise<SqlJsStatic> {
+async function initWasmSql(): Promise<SqlJsStatic> {
+  const [{ default: initSqlJs }, { default: sqlWasmUrl }] = await Promise.all([
+    import('sql.js'),
+    import('sql.js/dist/sql-wasm.wasm?url'),
+  ]);
+  return initSqlJs({
+    locateFile: () => sqlWasmUrl,
+  });
+}
+
+type InitSqlJsFn = (config?: { locateFile?: (file: string, prefix?: string) => string }) => Promise<SqlJsStatic>;
+
+async function initPureJsSql(): Promise<SqlJsStatic> {
+  const mod = (await import('sql.js/dist/sql-asm-memory-growth.js')) as unknown as {
+    default?: InitSqlJsFn;
+  } & Partial<InitSqlJsFn>;
+  const initAsmSqlJs: InitSqlJsFn | undefined =
+    typeof mod.default === 'function'
+      ? mod.default
+      : typeof mod === 'function'
+        ? (mod as unknown as InitSqlJsFn)
+        : undefined;
+  if (!initAsmSqlJs) {
+    throw new Error('Failed to load pure-JS sql.js fallback module.');
+  }
+  return initAsmSqlJs();
+}
+
+function getSql(preferPureJs = false): Promise<SqlRuntime> {
   if (!sqlPromise) {
-    sqlPromise = initSqlJs({
-      locateFile: () => sqlWasmUrl,
+    sqlPromise = (async (): Promise<SqlRuntime> => {
+      const canUseWasm = !preferPureJs && isWebAssemblyAvailable();
+      if (canUseWasm) {
+        try {
+          const SQL = await initWasmSql();
+          return { SQL, engine: 'wasm', fallbackReason: null };
+        } catch {
+          // Fall back cleanly to pure-JS sql-asm.js if WASM init fails at runtime
+          const SQL = await initPureJsSql();
+          return { SQL, engine: 'pure-js', fallbackReason: 'wasm-init-failed' };
+        }
+      }
+      const SQL = await initPureJsSql();
+      return { SQL, engine: 'pure-js', fallbackReason: 'wasm-disabled' };
+    })().catch((err) => {
+      sqlPromise = null;
+      throw err;
     });
   }
   return sqlPromise;
@@ -155,7 +207,7 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
     let data: unknown;
     switch (req.type) {
       case 'loadBuffer': {
-        const SQL = await getSql();
+        const { SQL, engine, fallbackReason } = await getSql(req.preferPureJs);
         const bytes = new Uint8Array(req.buffer);
         const swapped = replaceDatabaseSafely(
           db,
@@ -163,15 +215,15 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
           (candidate) => readSchema(candidate),
         );
         db = swapped.db;
-        data = { schema: swapped.meta };
+        data = { schema: swapped.meta, engine, fallbackReason };
         break;
       }
       case 'loadSample': {
-        const SQL = await getSql();
+        const { SQL, engine, fallbackReason } = await getSql(req.preferPureJs);
         if (db) db.close();
         db = new SQL.Database();
         db.run(SAMPLE_DB_SQL);
-        data = { schema: readSchema(db) };
+        data = { schema: readSchema(db), engine, fallbackReason };
         break;
       }
       case 'getSchema': {

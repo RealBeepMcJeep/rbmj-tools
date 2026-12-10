@@ -1,4 +1,5 @@
 import * as openpgp from 'openpgp';
+import { isWebAssemblyAvailable } from './wasmSupport';
 
 export interface GpgKeySummary {
   isPrivate: boolean;
@@ -96,10 +97,20 @@ export async function gpgSignMessage(
     if (!opts.passphrase) {
       throw new Error('This private key is encrypted. Enter its passphrase to sign.');
     }
-    privateKey = await openpgp.decryptKey({
-      privateKey,
-      passphrase: opts.passphrase,
-    });
+    try {
+      privateKey = await openpgp.decryptKey({
+        privateKey,
+        passphrase: opts.passphrase,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (!isWebAssemblyAvailable() && /WebAssembly/i.test(msg)) {
+        throw new Error(
+          'This private key uses Argon2 key derivation, which requires WebAssembly (currently disabled in your browser). Enable WebAssembly (for example, javascript.options.wasm = true in Firefox about:config) or use a non-Argon2 private key.',
+        );
+      }
+      throw err;
+    }
   }
 
   if (opts.detached) {
