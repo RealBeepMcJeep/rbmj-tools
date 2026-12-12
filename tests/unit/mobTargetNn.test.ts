@@ -50,6 +50,20 @@ describe('mobTargetNn: Lua model parsing & metadata', () => {
     expect(weights[1]).toBeCloseTo(0.5, 6);
     expect(weights[2]).toBeCloseTo(6.0, 6);
   });
+
+  it('throws a clear error when a decoded tensor length mismatches expected dimensions', () => {
+    const truncatedOb = luaSource.replace(
+      /^local OB = decode\("([^"]+)",/m,
+      'local OB = decode("~~U)",',
+    );
+    expect(() => parseMobTargetModel(truncatedOb)).toThrow(/tensor OB length 2 does not match expected 3/);
+
+    const truncatedCb = luaSource.replace(
+      /^local CB = decode\("([^"]+)",/m,
+      'local CB = decode("PP",',
+    );
+    expect(() => parseMobTargetModel(truncatedCb)).toThrow(/tensor CB length 1 does not match expected 16/);
+  });
 });
 
 describe('mobTargetNn: 5 golden luajit parity test vectors', () => {
@@ -171,10 +185,35 @@ describe('mobTargetNn: preprocessing, expansion, and edge cases', () => {
     expect(pairedSame.tokens.every((t) => t.seg === 'name')).toBe(true);
   });
 
-  it('folds dotted acronyms like C.A.T.S. into CATS', () => {
+  it('folds dotted acronyms like C.A.T.S. and A.B-C without regex lookbehind and preserves exact source spans', () => {
     expect(foldAcronyms('A C.A.T.S. agent patrols here.')).toBe('A CATS agent patrols here.');
-    const res = explainMobTarget(model, 'A C.A.T.S. agent', '');
-    expect(res.tokens.some((t) => t.raw === 'CATS' && t.word === 'cats')).toBe(true);
+    expect(foldAcronyms('A.B-C')).toBe('AB-C');
+    expect(foldAcronyms('fooA.B. stays')).toBe('fooA.B. stays');
+    expect(foldAcronyms('1A.B-C')).toBe('1AB-C');
+
+    const catsRes = explainMobTarget(model, 'A C.A.T.S. agent', '');
+    const catsTok = catsRes.tokens.find((t) => t.word === 'cats');
+    expect(catsTok?.raw).toBe('CATS');
+    expect('A C.A.T.S. agent'.slice(catsTok!.spanStart, catsTok!.spanEnd)).toBe('C.A.T.S.');
+
+    const abcRes = explainMobTarget(model, 'A.B-C guard', '');
+    const abcTok = abcRes.tokens.find((t) => t.word === 'ab-c');
+    expect(abcTok?.raw).toBe('AB-C');
+    expect('A.B-C guard'.slice(abcTok!.spanStart, abcTok!.spanEnd)).toBe('A.B-C');
+  });
+
+  it('classifies above-tau expanded source words (sickle-limbed, loud\'ra) as expanded-source rather than below-tau', () => {
+    const res1 = explainMobTarget(model, 'A sickle-limbed demon', '');
+    const sickleSrc = res1.rankedEntries.find((r) => r.keyword === 'sickle-limbed');
+    if (sickleSrc && sickleSrc.clearsTau) {
+      expect(sickleSrc.kind).toBe('expanded-source');
+      expect(sickleSrc.expandedTo).toContain('sickle');
+    }
+
+    const res2 = explainMobTarget(model, "loud'ra", '');
+    const loudSrc = res2.rankedEntries.find((r) => r.keyword === "loud'ra");
+    expect(loudSrc?.kind).toBe('expanded-source');
+    expect(loudSrc?.expandedTo).toEqual(['loud']);
   });
 
   it("expands apostrophe stems (dra'ork -> dra), plurals (wolves -> wolf), and weak compounds", () => {
@@ -334,5 +373,60 @@ describe('modelCache: loadCachedTextAsset', () => {
     expect(result.text).toBe('fallback-lua');
     expect(result.source).toBe('network');
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('evicts a corrupted Cache API entry that fails validation and re-fetches once from network', async () => {
+    const targetUrl = 'http://localhost/assets/nn_mob_target-heal.lua';
+    const { store, cacheMock, cachesMock } = createMockCacheStorage({
+      [targetUrl]: '<html>502 Bad Gateway</html>',
+    });
+
+    Object.defineProperty(globalThis, 'caches', {
+      value: cachesMock,
+      configurable: true,
+      writable: true,
+    });
+
+    const fetchMock = vi.fn(async () => new Response('-- valid lua model', { status: 200 }));
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    const result = await loadCachedTextAsset('/assets/nn_mob_target-heal.lua', {
+      cacheName: 'rbmj-tools-nn-v1',
+      prefix: 'nn_mob_target-',
+      validate: (text) => text.startsWith('-- valid'),
+    });
+
+    expect(result).toEqual({
+      text: '-- valid lua model',
+      source: 'network-cached',
+      url: targetUrl,
+    });
+    expect(cacheMock.delete).toHaveBeenCalledWith(targetUrl);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(store.get(targetUrl)).toBe('-- valid lua model');
+  });
+
+  it('rejects and avoids caching when fresh network payload also fails validation', async () => {
+    const targetUrl = 'http://localhost/assets/nn_mob_target-bad.lua';
+    const { store, cacheMock, cachesMock } = createMockCacheStorage();
+
+    Object.defineProperty(globalThis, 'caches', {
+      value: cachesMock,
+      configurable: true,
+      writable: true,
+    });
+
+    const fetchMock = vi.fn(async () => new Response('<html>404 Not Found</html>', { status: 200 }));
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    await expect(
+      loadCachedTextAsset('/assets/nn_mob_target-bad.lua', {
+        cacheName: 'rbmj-tools-nn-v1',
+        prefix: 'nn_mob_target-',
+        validate: (text) => text.startsWith('-- nn-meta'),
+      }),
+    ).rejects.toThrow(/failed validation/);
+    expect(cacheMock.put).not.toHaveBeenCalled();
+    expect(store.has(targetUrl)).toBe(false);
   });
 });

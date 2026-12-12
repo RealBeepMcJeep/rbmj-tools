@@ -562,6 +562,15 @@ test('Mob Target NN: fetches and caches .lua model, runs presets & live typing, 
   await expect(page.getByTestId('mob-tau-divider')).toBeVisible();
   await expect(page.getByTestId('mob-command-footer')).toContainText('kill pirate');
 
+  // Keyboard accessibility: Tab from rank pin button to sibling Copy button and press Enter
+  const pinBtn = page.getByTestId('mob-rank-pin-pirate');
+  const copyBtn = page.getByTestId('mob-rank-copy-pirate');
+  await pinBtn.focus();
+  await page.keyboard.press('Tab');
+  await expect(copyBtn).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(copyBtn).toHaveAttribute('data-copied', 'true');
+
   // Switch preset to Tired-Looking Dwarf and verify weak badge + expansion
   await page.getByTestId('mob-preset-dwarf').click();
   await expect(rankList).toContainText('dwarf');
@@ -572,10 +581,14 @@ test('Mob Target NN: fetches and caches .lua model, runs presets & live typing, 
   await page.getByTestId('mob-tok-2').click();
   await expect(page.getByTestId('mob-inspector-token')).toHaveText('dwarf');
 
-  // Toggle numeric token table
+  // Toggle numeric token table and verify keyboard Enter pins row in inspector
   await page.getByTestId('mob-token-table-toggle').click();
   await expect(page.getByTestId('mob-token-table')).toBeVisible();
   await expect(page.getByTestId('mob-token-table')).toContainText('tired-looking');
+  const tiredTableRow = page.getByTestId('mob-token-table').locator('tbody tr').nth(1);
+  await tiredTableRow.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('mob-inspector-token')).toHaveText('tired-looking');
 
   // Live typing updates predictions cleanly
   await page.getByTestId('mob-clear-btn').click();

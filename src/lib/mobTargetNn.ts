@@ -93,6 +93,8 @@ export interface MobTargetToken {
   raw: string;
   word: string;
   seg: 'name' | 'desc';
+  spanStart: number;
+  spanEnd: number;
   score: number;
   emitLogit: number;
   emitProb: number;
@@ -104,7 +106,7 @@ export interface MobTargetToken {
   isStopWord: boolean;
 }
 
-export type RankedEntryKind = 'primary' | 'expansion' | 'weak' | 'below';
+export type RankedEntryKind = 'primary' | 'expansion' | 'weak' | 'expanded-source' | 'below';
 
 export interface RankedKeywordEntry {
   keyword: string;
@@ -115,10 +117,12 @@ export interface RankedKeywordEntry {
   score: number;
   emitLogit: number;
   sourceWord: string | null;
+  expandedTo: string[];
   kind: RankedEntryKind;
   subject: boolean;
   reserved: boolean;
   emitted: boolean;
+  clearsTau: boolean;
 }
 
 export interface MobTargetExplanation {
@@ -153,7 +157,10 @@ export function decodeWeights(encoded: string, scale: number, qbits = '13'): Flo
     return out;
   }
 
-  const count = Math.floor(encoded.length / 2);
+  if (encoded.length % 2 !== 0) {
+    throw new Error(`Invalid Lua model: odd base-91 encoded length (${encoded.length}) for qbits=${qbits}`);
+  }
+  const count = encoded.length / 2;
   const out = new Float32Array(count);
   for (let i = 0, w = 0; w < count; i += 2, w++) {
     let a = encoded.charCodeAt(i);
@@ -206,6 +213,9 @@ export function parseMobTargetModel(luaSource: string): MobTargetModel {
   const h = Number(dimMatch[2]);
   const h2 = Number(dimMatch[3]);
   const k = Number(dimMatch[4]);
+  if (d <= 0 || h <= 0 || h2 <= 0 || k <= 0 || k % 2 !== 1) {
+    throw new Error(`Invalid Lua model dimensions: D=${d}, H=${h}, H2=${h2}, K=${k}`);
+  }
 
   const emitMatch = luaSource.match(
     /^local\s+EMIT_LOGIT\s*=\s*([+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/m,
@@ -264,6 +274,33 @@ export function parseMobTargetModel(luaSource: string): MobTargetModel {
   const VI = extractVocab('VI');
   const S3I = extractVocab('S3I');
   const S2I = extractVocab('S2I');
+
+  const expectedLengths: Record<(typeof requiredTensors)[number], number> = {
+    E0: (VI.size + 2) * d,
+    E1: (S3I.size + 2) * d,
+    E2: (S2I.size + 2) * d,
+    E3: 32 * d,
+    E4: 6 * d,
+    E5: 2 * d,
+    E6: 8 * d,
+    E7: 2 * d,
+    E8: 2 * d,
+    CW: h * d * k,
+    CB: h,
+    FW: h2 * 4 * h,
+    FB: h2,
+    OW: 3 * h2,
+    OB: 3,
+  };
+  for (const name of requiredTensors) {
+    const tensor = tensors.get(name)!;
+    const expected = expectedLengths[name];
+    if (tensor.length !== expected) {
+      throw new Error(
+        `Invalid Lua model: tensor ${name} length ${tensor.length} does not match expected ${expected}`,
+      );
+    }
+  }
 
   const stopWords = new Set<string>();
   const stopMatch = luaSource.match(
@@ -328,7 +365,54 @@ export function parseMobTargetModel(luaSource: string): MobTargetModel {
 }
 
 export function foldAcronyms(text: string): string {
-  return text.replace(/(?<![A-Za-z])([A-Z]\.[A-Z][A-Z.]*)/g, (abbr) => abbr.replace(/\./g, ''));
+  return text.replace(
+    /(^|[^A-Za-z])([A-Z]\.[A-Z][A-Z.]*)/g,
+    (_full, prefix: string, abbr: string) => `${prefix}${abbr.replace(/\./g, '')}`,
+  );
+}
+
+function foldAcronymsWithSpans(text: string): {
+  folded: string;
+  origStart: number[];
+  origEnd: number[];
+} {
+  let folded = '';
+  const origStart: number[] = [];
+  const origEnd: number[] = [];
+  const re = /(^|[^A-Za-z])([A-Z]\.[A-Z][A-Z.]*)/g;
+  let last = 0;
+  let m: RegExpExecArray | null;
+
+  const pushLiteral = (from: number, to: number) => {
+    for (let i = from; i < to; i++) {
+      folded += text[i];
+      origStart.push(i);
+      origEnd.push(i + 1);
+    }
+  };
+
+  while ((m = re.exec(text)) !== null) {
+    const prefix = m[1];
+    const abbr = m[2];
+    const abbrStart = m.index + prefix.length;
+    pushLiteral(last, abbrStart);
+
+    const firstOutIdx = origStart.length;
+    for (let j = 0; j < abbr.length; j++) {
+      if (abbr[j] !== '.') {
+        folded += abbr[j];
+        origStart.push(abbrStart + j);
+        origEnd.push(abbrStart + j + 1);
+      }
+    }
+    if (origEnd.length > firstOutIdx) {
+      origEnd[origEnd.length - 1] = abbrStart + abbr.length;
+    }
+    last = abbrStart + abbr.length;
+  }
+
+  pushLiteral(last, text.length);
+  return { folded, origStart, origEnd };
 }
 
 function shapeOf(raw: string): number {
@@ -369,32 +453,39 @@ interface TokenStream {
   seg: number[];
   pos: number[];
   fs: number[];
+  spanStart: number[];
+  spanEnd: number[];
 }
 
 function tokenizeSegment(text: string, seg: number, stream: TokenStream): void {
-  const folded = foldAcronyms(text);
-  const spaced = folded.replace(/[,.;!?]+/g, (run) => (run[0] === ',' ? ' , ' : ' . '));
+  const { folded, origStart, origEnd } = foldAcronymsWithSpans(text);
   let first = true;
   let pos = 0;
-  const tokRe = /[A-Za-z,.][A-Za-z'-]*/g;
+  const tokRe = /[A-Za-z][A-Za-z'-]*|[,.;!?]+/g;
   let match: RegExpExecArray | null;
-  while ((match = tokRe.exec(spaced)) !== null) {
-    const raw = match[0];
+  while ((match = tokRe.exec(folded)) !== null) {
+    const chunk = match[0];
+    const spanStart = origStart[match.index];
+    const spanEnd = origEnd[match.index + chunk.length - 1];
     stream.seg.push(seg);
     stream.pos.push(pos);
-    if (raw === ',' || raw === '.') {
-      stream.raw.push(raw);
-      stream.word.push(raw);
+    stream.spanStart.push(spanStart);
+    stream.spanEnd.push(spanEnd);
+    const ch0 = chunk[0];
+    if (ch0 === ',' || ch0 === '.' || ch0 === ';' || ch0 === '!' || ch0 === '?') {
+      const p = ch0 === ',' ? ',' : '.';
+      stream.raw.push(p);
+      stream.word.push(p);
       stream.isw.push(false);
       stream.fs.push(0);
-      first = raw === '.';
+      first = p === '.';
     } else {
-      const w = raw
+      const w = chunk
         .toLowerCase()
         .replace(/'s$/, '')
         .replace(/'+$/, '');
       const ok = /^[a-z][a-z'-]*$/.test(w);
-      stream.raw.push(raw);
+      stream.raw.push(chunk);
       stream.word.push(w);
       stream.isw.push(ok);
       stream.fs.push(first ? 1 : 0);
@@ -585,6 +676,8 @@ export function explainMobTarget(
     seg: [],
     pos: [],
     fs: [],
+    spanStart: [],
+    spanEnd: [],
   };
   if (nText !== '') tokenizeSegment(nText, 0, stream);
   if (dText !== '') tokenizeSegment(dText, 1, stream);
@@ -698,6 +791,8 @@ export function explainMobTarget(
     raw: string;
     word: string;
     seg: 'name' | 'desc';
+    spanStart: number;
+    spanEnd: number;
     score: number;
     emitLogit: number;
     emitProb: number;
@@ -743,6 +838,8 @@ export function explainMobTarget(
         raw: stream.raw[i],
         word: w,
         seg: stream.seg[i] === 0 ? 'name' : 'desc',
+        spanStart: stream.spanStart[i],
+        spanEnd: stream.spanEnd[i],
         score,
         emitLogit: emit,
         emitProb,
@@ -806,6 +903,8 @@ export function explainMobTarget(
     raw: t.raw,
     word: t.word,
     seg: t.seg,
+    spanStart: t.spanStart,
+    spanEnd: t.spanEnd,
     score: t.score,
     emitLogit: t.emitLogit,
     emitProb: t.emitProb,
@@ -816,6 +915,13 @@ export function explainMobTarget(
     isReserved: LOOK_RESERVED.has(t.word),
     isStopWord: model.stopWords.has(t.word),
   }));
+
+  const expansionsBySource = new Map<string, string[]>();
+  for (const [cand, src] of Object.entries(expansionSource)) {
+    const list = expansionsBySource.get(src);
+    if (list) list.push(cand);
+    else expansionsBySource.set(src, [cand]);
+  }
 
   const rankedEntries: RankedKeywordEntry[] = [];
   const used = new Set<string>();
@@ -838,10 +944,12 @@ export function explainMobTarget(
       score,
       emitLogit: logit,
       sourceWord: src,
+      expandedTo: !src ? (expansionsBySource.get(kw) ?? []) : [],
       kind: src ? 'expansion' : weakSet.has(kw) ? 'weak' : 'primary',
       subject: !src && subjectSet.has(kw),
       reserved: LOOK_RESERVED.has(kw),
       emitted: true,
+      clearsTau: logit > emitLogit,
     });
     used.add(kw);
   }
@@ -851,6 +959,8 @@ export function explainMobTarget(
     const tokenIndex = bestTokenIdx.get(w) ?? 0;
     const score = best.get(w) ?? 0;
     const logit = bestEmit.get(w) ?? -100;
+    const expandedTo = expansionsBySource.get(w) ?? [];
+    const clearsTau = logit > emitLogit;
     rankedEntries.push({
       keyword: w,
       word: w,
@@ -860,10 +970,12 @@ export function explainMobTarget(
       score,
       emitLogit: logit,
       sourceWord: null,
-      kind: 'below',
+      expandedTo,
+      kind: expandedTo.length > 0 ? 'expanded-source' : 'below',
       subject: subjectSet.has(w),
       reserved: LOOK_RESERVED.has(w),
       emitted: false,
+      clearsTau,
     });
   }
 

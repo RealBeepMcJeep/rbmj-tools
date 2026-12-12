@@ -142,36 +142,37 @@ type SegmentPiece =
   | { type: 'punct'; text: string }
   | { type: 'token'; text: string; token: MobTargetToken };
 
-function buildSegmentPieces(rawText: string, segTokens: MobTargetToken[]): SegmentPiece[] {
+function buildSegmentPieces(trimmedText: string, segTokens: MobTargetToken[]): SegmentPiece[] {
   const pieces: SegmentPiece[] = [];
-  const re = /(?<![A-Za-z])[A-Z]\.[A-Z][A-Z.]*(?:'[A-Za-z]+)?|[A-Za-z][A-Za-z'-]*|[,.;!?]+/g;
-  let last = 0;
-  let cursor = 0;
-  let match: RegExpExecArray | null;
-  while ((match = re.exec(rawText)) !== null) {
-    if (match.index > last) {
-      pieces.push({ type: 'text', text: rawText.slice(last, match.index) });
-    }
-    const chunk = match[0];
-    if (/^[,.;!?]+$/.test(chunk)) {
-      pieces.push({ type: 'punct', text: chunk });
-    } else {
-      const normalized = chunk
-        .replace(/\./g, '')
-        .toLowerCase()
-        .replace(/'s$/, '')
-        .replace(/'+$/, '');
-      const isWord = /^[a-z][a-z'-]*$/.test(normalized);
-      if (isWord && cursor < segTokens.length && segTokens[cursor].word === normalized) {
-        pieces.push({ type: 'token', text: chunk, token: segTokens[cursor++] });
-      } else {
-        pieces.push({ type: 'text', text: chunk });
+  const pushGap = (gap: string) => {
+    if (!gap) return;
+    const punctRe = /[,.;!?]+/g;
+    let gLast = 0;
+    let pm: RegExpExecArray | null;
+    while ((pm = punctRe.exec(gap)) !== null) {
+      if (pm.index > gLast) {
+        pieces.push({ type: 'text', text: gap.slice(gLast, pm.index) });
       }
+      pieces.push({ type: 'punct', text: pm[0] });
+      gLast = punctRe.lastIndex;
     }
-    last = re.lastIndex;
+    if (gLast < gap.length) {
+      pieces.push({ type: 'text', text: gap.slice(gLast) });
+    }
+  };
+
+  let cursor = 0;
+  for (const token of segTokens) {
+    const start = Math.max(cursor, Math.min(token.spanStart, trimmedText.length));
+    const end = Math.max(start, Math.min(token.spanEnd, trimmedText.length));
+    if (start > cursor) {
+      pushGap(trimmedText.slice(cursor, start));
+    }
+    pieces.push({ type: 'token', text: trimmedText.slice(start, end) || token.raw, token });
+    cursor = end;
   }
-  if (last < rawText.length) {
-    pieces.push({ type: 'text', text: rawText.slice(last) });
+  if (cursor < trimmedText.length) {
+    pushGap(trimmedText.slice(cursor));
   }
   return pieces;
 }
@@ -233,7 +234,15 @@ function IconInfo({ size = 14 }: { size?: number }) {
   );
 }
 
-function InlineCopyButton({ text, label }: { text: string; label?: string }) {
+function InlineCopyButton({
+  text,
+  label,
+  testId,
+}: {
+  text: string;
+  label?: string;
+  testId?: string;
+}) {
   const [copied, setCopied] = useState(false);
   const timerRef = useRef<number | null>(null);
 
@@ -258,6 +267,8 @@ function InlineCopyButton({ text, label }: { text: string; label?: string }) {
     <button
       type="button"
       className={`mt-copy-btn${copied ? ' copied' : ''}`}
+      data-testid={testId}
+      data-copied={copied ? 'true' : 'false'}
       onClick={handleClick}
       title={ariaLabel}
       aria-label={ariaLabel}
@@ -424,16 +435,22 @@ export default function MobTargetTool() {
   );
 
   const namePieces = useMemo(
-    () => (evalInput.name.trim() ? buildSegmentPieces(evalInput.name, nameTokens) : []),
+    () => (evalInput.name.trim() ? buildSegmentPieces(evalInput.name.trim(), nameTokens) : []),
     [evalInput.name, nameTokens],
   );
   const descPieces = useMemo(
     () =>
       evalInput.desc.trim() && !explanation?.descSuppressed
-        ? buildSegmentPieces(evalInput.desc, descTokens)
+        ? buildSegmentPieces(evalInput.desc.trim(), descTokens)
         : [],
     [evalInput.desc, descTokens, explanation?.descSuppressed],
   );
+
+  const loadStatus: 'loading' | 'ready' | 'error' = loaded
+    ? 'ready'
+    : loadError
+      ? 'error'
+      : 'loading';
 
   const activeToken: MobTargetToken | null = useMemo(() => {
     if (!explanation || explanation.tokens.length === 0) return null;
@@ -477,10 +494,12 @@ export default function MobTargetTool() {
             data-testid="mob-target-status"
           >
             <span className="mt-ms-item mt-ms-file">
-              <i className={`mt-ms-dot${loaded ? '' : ' loading'}`} />
+              <i
+                className={`mt-ms-dot${loadStatus === 'loading' ? ' loading' : loadStatus === 'error' ? ' error' : ''}`}
+              />
               nn_v9b_student_small.lua
             </span>
-            {loaded ? (
+            {loadStatus === 'ready' && loaded ? (
               <>
                 <span className="mt-ms-item">
                   <b>{loaded.model.meta.params.toLocaleString()}</b> params
@@ -512,6 +531,8 @@ export default function MobTargetTool() {
                   <IconChevron size={11} />
                 </button>
               </>
+            ) : loadStatus === 'error' ? (
+              <span className="mt-ms-item mt-ms-error">Model load failed</span>
             ) : (
               <span className="mt-ms-item">Loading pure-TS neural network…</span>
             )}
@@ -722,10 +743,15 @@ export default function MobTargetTool() {
           </div>
         </div>
 
-        {!loaded ? (
+        {loadStatus === 'loading' ? (
           <div className="route-loading" style={{ minHeight: 140 }}>
             <div className="spinner" />
             <span>Loading neural network weights…</span>
+          </div>
+        ) : loadStatus === 'error' ? (
+          <div className="mt-empty-note" data-testid="mob-error-placeholder">
+            <strong>Model unavailable</strong>
+            Fix the error above and click Retry to run predictions.
           </div>
         ) : !explanation || explanation.rankedEntries.length === 0 ? (
           <div className="mt-empty-note" data-testid="mob-empty-state">
@@ -749,12 +775,30 @@ export default function MobTargetTool() {
               </div>
 
               {visibleRows.map((row, idx) => {
-                const showCut =
-                  !row.emitted && (idx === 0 || visibleRows[idx - 1].emitted);
+                const prev = idx > 0 ? visibleRows[idx - 1] : null;
+                const rowSection = row.emitted
+                  ? 'emitted'
+                  : row.clearsTau
+                    ? 'above-unemitted'
+                    : 'below';
+                const prevSection = !prev
+                  ? 'emitted'
+                  : prev.emitted
+                    ? 'emitted'
+                    : prev.clearsTau
+                      ? 'above-unemitted'
+                      : 'below';
+                const showAboveCut = rowSection === 'above-unemitted' && prevSection !== 'above-unemitted';
+                const showBelowCut = rowSection === 'below' && prevSection !== 'below';
                 const isLinked = hoveredWord === row.word;
                 return (
                   <div key={`${row.keyword}-${row.kind}-${idx}`}>
-                    {showCut && (
+                    {showAboveCut && (
+                      <div className="mt-rk-cut" data-testid="mob-unemitted-divider">
+                        <span>not emitted directly</span>
+                      </div>
+                    )}
+                    {showBelowCut && (
                       <div className="mt-rk-cut" data-testid="mob-tau-divider">
                         <span>
                           below <span style={{ textTransform: 'none' }}>τ</span> · not emitted
@@ -766,24 +810,31 @@ export default function MobTargetTool() {
                       data-testid="mob-rank-row"
                       data-keyword={row.keyword}
                       data-word={row.word}
-                      role="button"
-                      tabIndex={0}
                       onClick={() => setPinnedIdx(row.tokenIndex)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          setPinnedIdx(row.tokenIndex);
-                        }
-                      }}
                       onMouseEnter={() => setHoveredWord(row.word)}
                       onMouseLeave={() => setHoveredWord(null)}
-                      onFocus={() => setHoveredWord(row.word)}
-                      onBlur={() => setHoveredWord(null)}
                     >
                       <span className="mt-rk-rank">#{idx + 1}</span>
                       <span className="mt-rk-kw">
-                        <code className="mt-kw-chip">{row.keyword}</code>
-                        <InlineCopyButton text={row.keyword} label={`“${row.keyword}”`} />
+                        <button
+                          type="button"
+                          className="mt-kw-btn"
+                          data-testid={`mob-rank-pin-${row.keyword}`}
+                          title={`Inspect token “${row.word}”`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setPinnedIdx(row.tokenIndex);
+                          }}
+                          onFocus={() => setHoveredWord(row.word)}
+                          onBlur={() => setHoveredWord(null)}
+                        >
+                          <code className="mt-kw-chip">{row.keyword}</code>
+                        </button>
+                        <InlineCopyButton
+                          text={row.keyword}
+                          label={`“${row.keyword}”`}
+                          testId={`mob-rank-copy-${row.keyword}`}
+                        />
                       </span>
                       <span className="mt-rk-badges">
                         {row.kind === 'primary' && (
@@ -808,6 +859,22 @@ export default function MobTargetTool() {
                             title="Weak compound: emitted, but ranked after its stem"
                           >
                             weak
+                          </span>
+                        )}
+                        {row.kind === 'expanded-source' && (
+                          <span
+                            className="badge badge-accent"
+                            title={`Cleared τ and expanded to ${row.expandedTo.join(', ')}`}
+                          >
+                            expanded <span className="mt-src">→ {row.expandedTo.join(', ')}</span>
+                          </span>
+                        )}
+                        {row.kind === 'below' && row.clearsTau && (
+                          <span
+                            className="badge"
+                            title="Cleared τ, but omitted by the top-5 emission cap"
+                          >
+                            capped
                           </span>
                         )}
                         {row.subject && (
@@ -863,7 +930,7 @@ export default function MobTargetTool() {
               )}
               <span className="mt-rk-sum">
                 {emittedCount} emitted · {explanation.tokens.length} tokens · EMIT_LOGIT{' '}
-                {minus(loaded.model.emitLogit.toFixed(3))}
+                {minus(loaded!.model.emitLogit.toFixed(3))}
               </span>
             </div>
           </>
@@ -893,10 +960,15 @@ export default function MobTargetTool() {
           </button>
         </div>
 
-        {!loaded ? (
+        {loadStatus === 'loading' ? (
           <div className="route-loading" style={{ minHeight: 100 }}>
             <div className="spinner" />
             <span>Preparing per-token attention…</span>
+          </div>
+        ) : loadStatus === 'error' ? (
+          <div className="mt-empty-note">
+            <strong>Model unavailable</strong>
+            Per-token attention will appear once the model loads.
           </div>
         ) : !explanation || explanation.tokens.length === 0 ? (
           <div className="mt-empty-note">
@@ -1134,8 +1206,16 @@ export default function MobTargetTool() {
                     {explanation.tokens.map((t) => (
                       <tr
                         key={t.index}
+                        tabIndex={0}
+                        aria-selected={t.index === pinnedIdx}
                         className={t.index === pinnedIdx ? 'pinned' : undefined}
                         onClick={() => setPinnedIdx(t.index)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setPinnedIdx(t.index);
+                          }
+                        }}
                       >
                         <td className="num dim">{t.index + 1}</td>
                         <td className="dim">{t.seg}</td>

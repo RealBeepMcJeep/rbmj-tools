@@ -28,12 +28,22 @@ export function loadMobTargetModel(): Promise<LoadedMobTargetModel> {
   }
 
   const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  let parsedModel: MobTargetModel | null = null;
   inflightPromise = loadCachedTextAsset(modelUrl, {
     cacheName: MOB_TARGET_CACHE_NAME,
     prefix: MOB_TARGET_CACHE_PREFIX,
+    validate: (text) => {
+      try {
+        parsedModel = parseMobTargetModel(text);
+        return true;
+      } catch {
+        parsedModel = null;
+        return false;
+      }
+    },
   })
     .then(({ text, source }) => {
-      const model = parseMobTargetModel(text);
+      const model = parsedModel ?? parseMobTargetModel(text);
       const loadMs = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
       const result: LoadedMobTargetModel = {
         model,
