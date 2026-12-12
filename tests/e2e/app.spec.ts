@@ -11,6 +11,7 @@ const ALL_ROUTES = [
   '#/gpg',
   '#/sqlite',
   '#/notepad',
+  '#/mob-target',
 ];
 
 function attachGuards(page: Page) {
@@ -494,6 +495,118 @@ test('WebAssembly disabled (hardened Firefox mode): all routes load cleanly, QR 
   await expect(results).toContainText('rbmj-tools');
   await expect(results).toContainText('offline-vault');
   await expect(results).not.toContainText('field-notes');
+
+  // 4. Mob Target NN runs in pure TS with zero WASM and zero fallback warnings
+  await page.goto('/#/mob-target');
+  await expect(page.getByTestId('mob-target-status')).toContainText('Pure TS (No WASM)');
+  await expect(page.getByTestId('mob-rank-list')).toContainText('pirate');
+  await expect(page.getByTestId('mob-rank-list')).toContainText('roberts');
+  await page.getByTestId('mob-preset-cityguard').click();
+  await expect(page.getByTestId('mob-rank-list')).toContainText('cityguard');
+
+  guards.assertClean();
+});
+
+test('Mob Target NN: strict lazy loading — visiting Home or Base64 never requests the .lua model', async ({
+  page,
+}) => {
+  const guards = attachGuards(page);
+  const luaRequests: string[] = [];
+  page.on('request', (req) => {
+    if (req.url().includes('nn_mob_target') || req.url().endsWith('.lua')) {
+      luaRequests.push(req.url());
+    }
+  });
+
+  await page.goto('/#/');
+  await expect(page.locator('main h1').first()).toBeVisible();
+  await page.goto('/#/base64');
+  await expect(page.locator('main h1').first()).toBeVisible();
+
+  expect(luaRequests).toEqual([]);
+  guards.assertClean();
+});
+
+test('Mob Target NN: fetches and caches .lua model, runs presets & live typing, pins inspector, and reloads from Cache API with zero re-fetch', async ({
+  page,
+}) => {
+  const guards = attachGuards(page);
+  const luaRequests: string[] = [];
+  page.on('request', (req) => {
+    if (req.url().includes('nn_mob_target') || req.url().endsWith('.lua')) {
+      luaRequests.push(req.url());
+    }
+  });
+
+  // Ensure clean Cache API state before first visit
+  await page.goto('/#/');
+  await page.evaluate(async () => {
+    if ('caches' in window) {
+      await caches.delete('rbmj-tools-nn-v1');
+    }
+  });
+  expect(luaRequests).toEqual([]);
+
+  // First visit to #/mob-target fetches the unmodified .lua asset once and caches it
+  await page.goto('/#/mob-target');
+  await expect(page.getByTestId('mob-target-status')).toContainText('57,107 params');
+  await expect(page.getByTestId('mob-target-cache-status')).toHaveText('Loaded & cached');
+  expect(luaRequests.length).toBe(1);
+
+  // Default preset: Dread Pirate Roberts (paired)
+  const rankList = page.getByTestId('mob-rank-list');
+  await expect(rankList).toContainText('pirate');
+  await expect(rankList).toContainText('roberts');
+  await expect(rankList).toContainText('expansion ← roberts');
+  await expect(rankList).toContainText('dread');
+  await expect(page.getByTestId('mob-tau-divider')).toBeVisible();
+  await expect(page.getByTestId('mob-command-footer')).toContainText('kill pirate');
+
+  // Switch preset to Tired-Looking Dwarf and verify weak badge + expansion
+  await page.getByTestId('mob-preset-dwarf').click();
+  await expect(rankList).toContainText('dwarf');
+  await expect(rankList).toContainText('expansion ← tired-looking');
+  await expect(rankList).toContainText('weak');
+
+  // Click a token in the heatmap to pin it in the inspector
+  await page.getByTestId('mob-tok-2').click();
+  await expect(page.getByTestId('mob-inspector-token')).toHaveText('dwarf');
+
+  // Toggle numeric token table
+  await page.getByTestId('mob-token-table-toggle').click();
+  await expect(page.getByTestId('mob-token-table')).toBeVisible();
+  await expect(page.getByTestId('mob-token-table')).toContainText('tired-looking');
+
+  // Live typing updates predictions cleanly
+  await page.getByTestId('mob-clear-btn').click();
+  await expect(page.getByTestId('mob-empty-state')).toBeVisible();
+  await page.getByTestId('mob-name-input').fill('A fierce obsidian dragon');
+  await expect(page.getByTestId('mob-rank-list')).toContainText('dragon');
+  await expect(page.getByTestId('mob-rank-list')).toContainText('obsidian');
+
+  // Reload #/mob-target -> must serve .lua from Cache API with ZERO additional network requests
+  const requestsBeforeReload = luaRequests.length;
+  await page.reload();
+  await expect(page.getByTestId('mob-target-status')).toContainText('57,107 params');
+  await expect(page.getByTestId('mob-target-cache-status')).toHaveText('Cached locally');
+  expect(luaRequests.length).toBe(requestsBeforeReload);
+
+  guards.assertClean();
+});
+
+test('Mob Target NN has zero horizontal overflow at 375px mobile viewport', async ({ page }) => {
+  const guards = attachGuards(page);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/#/mob-target');
+
+  await expect(page.getByTestId('mob-rank-list')).toContainText('pirate');
+  await expect(page.getByTestId('mob-token-inspector')).toBeVisible();
+
+  const overflow = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth: window.innerWidth,
+  }));
+  expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.innerWidth);
 
   guards.assertClean();
 });

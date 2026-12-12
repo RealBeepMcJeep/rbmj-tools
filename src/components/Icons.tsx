@@ -113,6 +113,14 @@ export function ToolIcon({ id, size = 18, className }: IconProps & { id: ToolRou
           <line x1="8" y1="17" x2="13" y2="17" />
         </svg>
       );
+    case 'mob-target':
+      return (
+        <svg {...p}>
+          <circle cx="12" cy="12" r="7" />
+          <path d="M12 2v4M12 18v4M2 12h4M18 12h4" />
+          <circle cx="12" cy="12" r="1.4" fill="currentColor" />
+        </svg>
+      );
   }
 }
 

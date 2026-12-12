@@ -19,10 +19,11 @@ interface LayoutProps {
   children: ReactNode;
 }
 
-const CATEGORIES: Array<'Data & Notes' | 'Encoding & QR' | 'Cryptography'> = [
+const CATEGORIES: Array<'Data & Notes' | 'Encoding & QR' | 'Cryptography' | 'MUD & AI'> = [
   'Data & Notes',
   'Encoding & QR',
   'Cryptography',
+  'MUD & AI',
 ];
 
 export function Layout({ route, onNavigate, children }: LayoutProps) {

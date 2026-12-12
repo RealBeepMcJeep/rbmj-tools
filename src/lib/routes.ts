@@ -8,7 +8,8 @@ export type ToolRouteId =
   | 'base64'
   | 'gpg'
   | 'sqlite'
-  | 'notepad';
+  | 'notepad'
+  | 'mob-target';
 
 export interface ToolMeta {
   id: ToolRouteId;
@@ -16,7 +17,7 @@ export interface ToolMeta {
   name: string;
   shortName: string;
   description: string;
-  category: 'Encoding & QR' | 'Cryptography' | 'Data & Notes';
+  category: 'Encoding & QR' | 'Cryptography' | 'Data & Notes' | 'MUD & AI';
   keywords: string[];
 }
 
@@ -102,6 +103,16 @@ export const TOOLS: ToolMeta[] = [
     description: 'Inspect schemas, browse tables, run SQL queries, and export CSV/JSON in a Web Worker.',
     category: 'Data & Notes',
     keywords: ['sql', 'sqlite', 'database', 'db', 'table', 'query', 'csv', 'json', 'wasm'],
+  },
+  {
+    id: 'mob-target',
+    path: '#/mob-target',
+    name: 'Mob Target NN',
+    shortName: 'Mob Target NN',
+    description:
+      'Pure-TypeScript neural network that ranks Aardwolf MUD mob-targeting keywords with per-token attention explanations.',
+    category: 'MUD & AI',
+    keywords: ['aardwolf', 'mud', 'mob', 'target', 'nn', 'neural', 'ai', 'lua', 'keyword'],
   },
 ];
 

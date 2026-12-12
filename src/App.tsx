@@ -21,6 +21,7 @@ const Base64Tool = lazy(() => import('./tools/Base64Tool'));
 const GpgTool = lazy(() => import('./tools/GpgTool'));
 const SqliteTool = lazy(() => import('./tools/SqliteTool'));
 const NotepadTool = lazy(() => import('./tools/NotepadTool'));
+const MobTargetTool = lazy(() => import('./tools/MobTargetTool'));
 
 function RouteLoader() {
   return (
@@ -148,6 +149,8 @@ export default function App() {
         return <SqliteTool />;
       case 'notepad':
         return <NotepadTool />;
+      case 'mob-target':
+        return <MobTargetTool />;
     }
   };
 
