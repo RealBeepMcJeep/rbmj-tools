@@ -549,7 +549,7 @@ test('Mob Target NN: fetches and caches .lua model, runs presets & live typing, 
 
   // First visit to #/mob-target fetches the unmodified .lua asset once and caches it
   await page.goto('/#/mob-target');
-  await expect(page.getByTestId('mob-target-status')).toContainText('57,107 params');
+  await expect(page.getByTestId('mob-target-status')).toContainText('147,387 params');
   await expect(page.getByTestId('mob-target-cache-status')).toHaveText('Loaded & cached');
   expect(luaRequests.length).toBe(1);
 
@@ -559,7 +559,6 @@ test('Mob Target NN: fetches and caches .lua model, runs presets & live typing, 
   await expect(rankList).toContainText('roberts');
   await expect(rankList).toContainText('expansion ← roberts');
   await expect(rankList).toContainText('dread');
-  await expect(page.getByTestId('mob-tau-divider')).toBeVisible();
   await expect(page.getByTestId('mob-command-footer')).toContainText('kill pirate');
 
   // Keyboard accessibility: Tab from rank pin button to sibling Copy button and press Enter
@@ -571,11 +570,12 @@ test('Mob Target NN: fetches and caches .lua model, runs presets & live typing, 
   await page.keyboard.press('Enter');
   await expect(copyBtn).toHaveAttribute('data-copied', 'true');
 
-  // Switch preset to Tired-Looking Dwarf and verify weak badge + expansion
+  // Switch preset to Tired-Looking Dwarf and verify weak badge, expansion, and tau divider
   await page.getByTestId('mob-preset-dwarf').click();
   await expect(rankList).toContainText('dwarf');
   await expect(rankList).toContainText('expansion ← tired-looking');
   await expect(rankList).toContainText('weak');
+  await expect(page.getByTestId('mob-tau-divider')).toBeVisible();
 
   // Click a token in the heatmap to pin it in the inspector
   await page.getByTestId('mob-tok-2').click();
@@ -600,7 +600,7 @@ test('Mob Target NN: fetches and caches .lua model, runs presets & live typing, 
   // Reload #/mob-target -> must serve .lua from Cache API with ZERO additional network requests
   const requestsBeforeReload = luaRequests.length;
   await page.reload();
-  await expect(page.getByTestId('mob-target-status')).toContainText('57,107 params');
+  await expect(page.getByTestId('mob-target-status')).toContainText('147,387 params');
   await expect(page.getByTestId('mob-target-cache-status')).toHaveText('Cached locally');
   expect(luaRequests.length).toBe(requestsBeforeReload);
 

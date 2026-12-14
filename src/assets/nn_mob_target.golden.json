@@ -1,0 +1,771 @@
+{
+  "version": 2,
+  "id": "nn_v10_full_student",
+  "runtime": "pool@1",
+  "arch": "pool",
+  "body_sha": "aaa4c42233ad",
+  "cases": [
+    {
+      "name": "A Citadel of Stone Cityguard",
+      "desc": "",
+      "candidates": [
+        "cityguard",
+        "citadel",
+        "stone"
+      ],
+      "subject": [
+        "citadel"
+      ],
+      "weak": [],
+      "top_scores": [
+        [
+          "cityguard",
+          4.2821
+        ],
+        [
+          "citadel",
+          4.2716
+        ],
+        [
+          "stone",
+          4.0603
+        ],
+        [
+          "of",
+          -14.0023
+        ],
+        [
+          "a",
+          -17.2018
+        ]
+      ]
+    },
+    {
+      "name": "",
+      "desc": "A guard stands here with a smirk on his face.",
+      "candidates": [
+        "guard"
+      ],
+      "subject": [
+        "guard"
+      ],
+      "weak": [],
+      "top_scores": [
+        [
+          "guard",
+          4.3497
+        ],
+        [
+          "smirk",
+          -1.8129
+        ],
+        [
+          "face",
+          -2.1166
+        ],
+        [
+          "his",
+          -7.7321
+        ],
+        [
+          "stands",
+          -8.9077
+        ]
+      ]
+    },
+    {
+      "name": "A Citadel of Stone Cityguard",
+      "desc": "A guard stands here with a smirk on his face.",
+      "candidates": [
+        "stone",
+        "cityguard",
+        "citadel",
+        "guard"
+      ],
+      "subject": [
+        "citadel",
+        "stone",
+        "cityguard",
+        "guard"
+      ],
+      "weak": [],
+      "top_scores": [
+        [
+          "stone",
+          4.6876
+        ],
+        [
+          "cityguard",
+          4.6536
+        ],
+        [
+          "citadel",
+          4.5949
+        ],
+        [
+          "guard",
+          4.5724
+        ],
+        [
+          "smirk",
+          -2.0668
+        ]
+      ]
+    },
+    {
+      "name": "Captain Neris",
+      "desc": "Captain Neris, tired and wet, stomps across the pier.",
+      "candidates": [
+        "neris",
+        "captain"
+      ],
+      "subject": [
+        "captain",
+        "neris"
+      ],
+      "weak": [],
+      "top_scores": [
+        [
+          "neris",
+          4.7427
+        ],
+        [
+          "neris",
+          4.724
+        ],
+        [
+          "captain",
+          4.6461
+        ],
+        [
+          "captain",
+          4.6416
+        ],
+        [
+          "wet",
+          0.1306
+        ]
+      ]
+    },
+    {
+      "name": "",
+      "desc": "The High Priestess Cypriana rests here.",
+      "candidates": [
+        "cypriana",
+        "priestess",
+        "high"
+      ],
+      "subject": [
+        "high",
+        "priestess",
+        "cypriana"
+      ],
+      "weak": [],
+      "top_scores": [
+        [
+          "cypriana",
+          4.3497
+        ],
+        [
+          "priestess",
+          4.0776
+        ],
+        [
+          "high",
+          3.7788
+        ],
+        [
+          "rests",
+          -5.7331
+        ],
+        [
+          "here",
+          -9.83
+        ]
+      ]
+    },
+    {
+      "name": "Dr. Fyrne Oribror",
+      "desc": "",
+      "candidates": [
+        "oribror",
+        "fyrne"
+      ],
+      "subject": [
+        "fyrne",
+        "oribror"
+      ],
+      "weak": [],
+      "top_scores": [
+        [
+          "oribror",
+          4.3619
+        ],
+        [
+          "fyrne",
+          4.2962
+        ],
+        [
+          "dr",
+          0.3722
+        ]
+      ]
+    },
+    {
+      "name": "Conan the Barbarian",
+      "desc": "",
+      "candidates": [
+        "conan",
+        "barbarian"
+      ],
+      "subject": [
+        "conan",
+        "barbarian"
+      ],
+      "weak": [],
+      "top_scores": [
+        [
+          "conan",
+          4.3368
+        ],
+        [
+          "barbarian",
+          4.2148
+        ],
+        [
+          "the",
+          -12.3517
+        ]
+      ]
+    },
+    {
+      "name": "",
+      "desc": "Crouching beside a pillar, a gray badger peers out.",
+      "candidates": [
+        "badger",
+        "gray"
+      ],
+      "subject": [
+        "gray",
+        "badger"
+      ],
+      "weak": [],
+      "top_scores": [
+        [
+          "badger",
+          4.256
+        ],
+        [
+          "gray",
+          3.7721
+        ],
+        [
+          "pillar",
+          1.6704
+        ],
+        [
+          "crouching",
+          0.2268
+        ],
+        [
+          "beside",
+          -4.0632
+        ]
+      ]
+    },
+    {
+      "name": "",
+      "desc": "You see a short little man with a satisfied smirk on his face.",
+      "candidates": [
+        "man",
+        "little",
+        "short"
+      ],
+      "subject": [
+        "short",
+        "little",
+        "man"
+      ],
+      "weak": [],
+      "top_scores": [
+        [
+          "man",
+          4.4032
+        ],
+        [
+          "little",
+          3.8356
+        ],
+        [
+          "short",
+          3.1183
+        ],
+        [
+          "satisfied",
+          -0.0054
+        ],
+        [
+          "smirk",
+          -1.4831
+        ]
+      ]
+    },
+    {
+      "name": "",
+      "desc": "Exhausted, Golothian, the giant woodsman, waits patiently.",
+      "candidates": [
+        "golothian",
+        "exhausted",
+        "giant",
+        "woodsman"
+      ],
+      "subject": [
+        "exhausted",
+        "golothian"
+      ],
+      "weak": [],
+      "top_scores": [
+        [
+          "golothian",
+          4.3485
+        ],
+        [
+          "exhausted",
+          4.1325
+        ],
+        [
+          "giant",
+          3.7759
+        ],
+        [
+          "woodsman",
+          3.6217
+        ],
+        [
+          "waits",
+          -2.1448
+        ]
+      ]
+    },
+    {
+      "name": "A herd of wild ponies",
+      "desc": "",
+      "candidates": [
+        "ponies",
+        "pony",
+        "wild",
+        "herd"
+      ],
+      "subject": [
+        "herd",
+        "wild",
+        "ponies"
+      ],
+      "weak": [],
+      "top_scores": [
+        [
+          "ponies",
+          4.6329
+        ],
+        [
+          "wild",
+          4.28
+        ],
+        [
+          "herd",
+          4.1871
+        ],
+        [
+          "of",
+          -11.9329
+        ],
+        [
+          "a",
+          -18.7693
+        ]
+      ]
+    },
+    {
+      "name": "A servant of the dark wizard",
+      "desc": "",
+      "candidates": [
+        "servant",
+        "wizard",
+        "dark"
+      ],
+      "subject": [
+        "servant"
+      ],
+      "weak": [],
+      "top_scores": [
+        [
+          "servant",
+          4.3512
+        ],
+        [
+          "wizard",
+          4.1376
+        ],
+        [
+          "dark",
+          3.6497
+        ],
+        [
+          "the",
+          -11.6681
+        ],
+        [
+          "a",
+          -19.3751
+        ]
+      ]
+    },
+    {
+      "name": "A half-elf ranger",
+      "desc": "",
+      "candidates": [
+        "ranger",
+        "half",
+        "half-elf",
+        "elf"
+      ],
+      "subject": [
+        "half-elf",
+        "ranger"
+      ],
+      "weak": [],
+      "top_scores": [
+        [
+          "ranger",
+          4.3339
+        ],
+        [
+          "half-elf",
+          4.0531
+        ],
+        [
+          "a",
+          -17.9593
+        ]
+      ]
+    },
+    {
+      "name": "A small wood-sprite",
+      "desc": "",
+      "candidates": [
+        "small",
+        "wood",
+        "wood-sprite",
+        "sprite"
+      ],
+      "subject": [
+        "small",
+        "wood-sprite"
+      ],
+      "weak": [],
+      "top_scores": [
+        [
+          "small",
+          4.285
+        ],
+        [
+          "wood-sprite",
+          4.2496
+        ],
+        [
+          "a",
+          -20.5123
+        ]
+      ]
+    },
+    {
+      "name": "",
+      "desc": "A tired-looking dwarf walks past you, looking for his children.",
+      "candidates": [
+        "dwarf",
+        "tired",
+        "tired-looking"
+      ],
+      "subject": [
+        "tired-looking",
+        "dwarf"
+      ],
+      "weak": [
+        "tired-looking"
+      ],
+      "top_scores": [
+        [
+          "dwarf",
+          4.3497
+        ],
+        [
+          "tired-looking",
+          3.2617
+        ],
+        [
+          "children",
+          -1.3673
+        ],
+        [
+          "you",
+          -7.0966
+        ],
+        [
+          "walks",
+          -8.2549
+        ]
+      ]
+    },
+    {
+      "name": "Edrin's Shade",
+      "desc": "",
+      "candidates": [
+        "shade",
+        "edrin"
+      ],
+      "subject": [
+        "edrin",
+        "shade"
+      ],
+      "weak": [],
+      "top_scores": [
+        [
+          "shade",
+          4.3445
+        ],
+        [
+          "edrin",
+          4.2896
+        ]
+      ]
+    },
+    {
+      "name": "",
+      "desc": "A snowman recruit is training to be a soldier here.",
+      "candidates": [
+        "recruit",
+        "snowman",
+        "soldier"
+      ],
+      "subject": [
+        "snowman",
+        "recruit"
+      ],
+      "weak": [],
+      "top_scores": [
+        [
+          "recruit",
+          4.3123
+        ],
+        [
+          "snowman",
+          4.1208
+        ],
+        [
+          "soldier",
+          3.028
+        ],
+        [
+          "training",
+          -3.8227
+        ],
+        [
+          "here",
+          -9.3515
+        ]
+      ]
+    },
+    {
+      "name": "A.R.C. Sentinel",
+      "desc": "",
+      "candidates": [
+        "arc",
+        "sentinel"
+      ],
+      "subject": [
+        "arc",
+        "sentinel"
+      ],
+      "weak": [],
+      "top_scores": [
+        [
+          "arc",
+          4.3146
+        ],
+        [
+          "sentinel",
+          4.292
+        ]
+      ]
+    },
+    {
+      "name": "(White Aura) A crystal golem",
+      "desc": "(Red Aura) A crystal golem hums with arcane energy.",
+      "candidates": [
+        "golem",
+        "aura",
+        "white",
+        "crystal"
+      ],
+      "subject": [
+        "white",
+        "aura",
+        "crystal",
+        "golem",
+        "red"
+      ],
+      "weak": [],
+      "top_scores": [
+        [
+          "golem",
+          4.8447
+        ],
+        [
+          "aura",
+          4.8333
+        ],
+        [
+          "aura",
+          4.7855
+        ],
+        [
+          "golem",
+          4.7675
+        ],
+        [
+          "white",
+          4.7376
+        ]
+      ]
+    },
+    {
+      "name": "",
+      "desc": "A filthy man stands here, dressed as a hermit.",
+      "candidates": [
+        "man",
+        "filthy",
+        "hermit"
+      ],
+      "subject": [
+        "filthy",
+        "man"
+      ],
+      "weak": [],
+      "top_scores": [
+        [
+          "man",
+          4.2802
+        ],
+        [
+          "filthy",
+          3.9708
+        ],
+        [
+          "hermit",
+          3.514
+        ],
+        [
+          "dressed",
+          -6.3374
+        ],
+        [
+          "here",
+          -6.5457
+        ]
+      ]
+    },
+    {
+      "name": "Warrior of the Fox Tribe",
+      "desc": "",
+      "candidates": [
+        "warrior",
+        "fox",
+        "tribe"
+      ],
+      "subject": [
+        "warrior"
+      ],
+      "weak": [],
+      "top_scores": [
+        [
+          "warrior",
+          4.3264
+        ],
+        [
+          "fox",
+          4.1848
+        ],
+        [
+          "tribe",
+          4.1288
+        ],
+        [
+          "the",
+          -9.8851
+        ],
+        [
+          "of",
+          -20.9305
+        ]
+      ]
+    },
+    {
+      "name": "O'Malley",
+      "desc": "",
+      "candidates": [
+        "o'malley"
+      ],
+      "subject": [
+        "o'malley"
+      ],
+      "weak": [],
+      "top_scores": [
+        [
+          "o'malley",
+          4.2261
+        ]
+      ]
+    },
+    {
+      "name": "An ox",
+      "desc": "An ox grazes here.",
+      "candidates": [
+        "ox"
+      ],
+      "subject": [
+        "ox"
+      ],
+      "weak": [],
+      "top_scores": [
+        [
+          "ox",
+          4.6342
+        ],
+        [
+          "ox",
+          4.6129
+        ],
+        [
+          "grazes",
+          -2.7939
+        ],
+        [
+          "here",
+          -6.165
+        ],
+        [
+          "an",
+          -13.4089
+        ]
+      ]
+    },
+    {
+      "name": "",
+      "desc": "",
+      "candidates": [],
+      "subject": [],
+      "weak": [],
+      "top_scores": []
+    }
+  ]
+}

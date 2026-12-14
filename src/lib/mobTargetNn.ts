@@ -38,8 +38,14 @@ const WEAK_TAIL: ReadonlySet<string> = new Set([
 
 const PROJ_CACHE_MAX = 4096;
 
+const SUPPORTED_RUNTIMES: ReadonlySet<string> = new Set(['pool@1']);
+
 export interface MobTargetMeta {
+  v: number;
+  id: string;
+  runtime: string;
   arch: string;
+  regime: string;
   track: string;
   params: number;
   nonEmb: number;
@@ -52,6 +58,8 @@ export interface MobTargetMeta {
   seed: number;
   qbits: string;
   git: string;
+  built: string;
+  bodySha: string;
   tau: number;
   emitLogit: number;
   raw: Record<string, string>;
@@ -203,6 +211,12 @@ export function parseMobTargetModel(luaSource: string): MobTargetModel {
     }
   }
 
+  if (rawMeta.runtime && !SUPPORTED_RUNTIMES.has(rawMeta.runtime)) {
+    throw new Error(
+      `Unsupported NN runtime "${rawMeta.runtime}" (expected one of: ${Array.from(SUPPORTED_RUNTIMES).join(', ')})`,
+    );
+  }
+
   const dimMatch = luaSource.match(
     /^local\s+D\s*,\s*H\s*,\s*H2\s*,\s*K\s*=\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/m,
   );
@@ -314,8 +328,12 @@ export function parseMobTargetModel(luaSource: string): MobTargetModel {
   }
 
   const meta: MobTargetMeta = {
+    v: parseNumber(rawMeta.v, 1),
+    id: rawMeta.id ?? 'nn_mob_target',
+    runtime: rawMeta.runtime ?? `${rawMeta.arch ?? 'pool'}@1`,
     arch: rawMeta.arch ?? 'pool',
-    track: rawMeta.track ?? 'student',
+    regime: rawMeta.regime ?? rawMeta.track ?? 'student',
+    track: rawMeta.track ?? rawMeta.regime ?? 'student',
     params: parseNumber(rawMeta.params),
     nonEmb: parseNumber(rawMeta.non_emb ?? rawMeta.non_emb_params),
     fileKb: parseNumber(rawMeta.file_kb),
@@ -327,6 +345,8 @@ export function parseMobTargetModel(luaSource: string): MobTargetModel {
     seed: parseNumber(rawMeta.seed),
     qbits,
     git: rawMeta.git ?? '',
+    built: rawMeta.built ?? '',
+    bodySha: rawMeta.body_sha ?? '',
     tau,
     emitLogit,
     raw: rawMeta,

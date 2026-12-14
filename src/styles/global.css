@@ -2064,6 +2064,8 @@ textarea {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  align-content: center;
+  min-height: 98px;
   gap: 10px 22px;
   padding: 10px 14px;
   background: var(--bg-canvas);

@@ -13,33 +13,67 @@ import {
 import { loadCachedTextAsset } from '../../src/lib/modelCache';
 
 const LUA_PATH = resolve(process.cwd(), 'src/assets/nn_mob_target.lua');
+const GOLDEN_PATH = resolve(process.cwd(), 'src/assets/nn_mob_target.golden.json');
+const CARD_PATH = resolve(process.cwd(), 'src/assets/nn_mob_target.card.json');
 const luaSource = readFileSync(LUA_PATH, 'utf8');
 const model = parseMobTargetModel(luaSource);
 
-describe('mobTargetNn: Lua model parsing & metadata', () => {
-  it('parses nn_mob_target.lua dynamically with exact dimensions and metadata', () => {
+interface GoldenCase {
+  name: string;
+  desc: string;
+  candidates: string[];
+  subject: string[];
+  weak: string[];
+  top_scores: [string, number][];
+}
+
+interface GoldenBundle {
+  version: number;
+  id: string;
+  runtime: string;
+  arch: string;
+  body_sha: string;
+  cases: GoldenCase[];
+}
+
+const golden: GoldenBundle = JSON.parse(readFileSync(GOLDEN_PATH, 'utf8'));
+const card = JSON.parse(readFileSync(CARD_PATH, 'utf8'));
+
+describe('mobTargetNn: Lua model parsing, v2 metadata & public hygiene', () => {
+  it('parses nn_mob_target.lua dynamically with exact v2 metadata and zero private git SHA', () => {
+    expect(model.meta.v).toBe(2);
+    expect(model.meta.id).toBe('nn_v10_full_student');
+    expect(model.meta.runtime).toBe('pool@1');
     expect(model.meta.arch).toBe('pool');
-    expect(model.meta.track).toBe('student');
-    expect(model.meta.params).toBe(57107);
-    expect(model.meta.nonEmb).toBe(2387);
-    expect(model.meta.fileKb).toBeCloseTo(142.7, 1);
-    expect(model.d).toBe(16);
-    expect(model.h).toBe(16);
-    expect(model.h2).toBe(16);
+    expect(model.meta.regime).toBe('student');
+    expect(model.meta.params).toBe(147387);
+    expect(model.meta.nonEmb).toBe(5307);
+    expect(model.meta.fileKb).toBeCloseTo(336.4, 1);
+    expect(model.d).toBe(24);
+    expect(model.h).toBe(24);
+    expect(model.h2).toBe(24);
     expect(model.k).toBe(5);
-    expect(model.meta.vocab).toBe(2000);
-    expect(model.meta.seed).toBe(2);
+    expect(model.meta.vocab).toBe(4000);
+    expect(model.meta.seed).toBe(3);
     expect(model.meta.qbits).toBe('13');
-    expect(model.meta.git).toBe('46ff642');
-    expect(model.tau).toBeCloseTo(0.3, 4);
-    expect(model.VI.size).toBe(2000);
+    expect(model.meta.git).toBe('');
+    expect(model.meta.bodySha).toBe(golden.body_sha);
+    expect(card.body_sha).toBe(model.meta.bodySha);
+    expect(card.params).toBe(model.meta.params);
+    expect(model.tau).toBeCloseTo(0.35, 4);
+    expect(model.VI.size).toBe(4000);
     expect(model.stopWords.has('the')).toBe(true);
     expect(model.stopWords.has('of')).toBe(true);
-    expect(model.E0.length).toBeGreaterThan(2000 * 16);
-    expect(model.CW.length).toBe(16 * 16 * 5);
-    expect(model.FW.length).toBe(16 * 64);
-    expect(model.OW.length).toBe(3 * 16);
+    expect(model.E0.length).toBeGreaterThan(4000 * 24);
+    expect(model.CW.length).toBe(24 * 24 * 5);
+    expect(model.FW.length).toBe(24 * 96);
+    expect(model.OW.length).toBe(3 * 24);
     expect(model.OB.length).toBe(3);
+  });
+
+  it('refuses unrecognized nn-meta runtime versions loudly', () => {
+    const badRuntime = luaSource.replace('runtime=pool@1', 'runtime=pool@99');
+    expect(() => parseMobTargetModel(badRuntime)).toThrow(/Unsupported NN runtime "pool@99"/);
   });
 
   it('supports 6.5-bit single-char weight decoding fallback', () => {
@@ -62,103 +96,31 @@ describe('mobTargetNn: Lua model parsing & metadata', () => {
       /^local CB = decode\("([^"]+)",/m,
       'local CB = decode("PP",',
     );
-    expect(() => parseMobTargetModel(truncatedCb)).toThrow(/tensor CB length 1 does not match expected 16/);
+    expect(() => parseMobTargetModel(truncatedCb)).toThrow(/tensor CB length 1 does not match expected 24/);
   });
 });
 
-describe('mobTargetNn: 5 golden luajit parity test vectors', () => {
-  it('Case 1 (cityguard, name only): exact candidates, subject, weak, and emit_prob within ±0.2%', () => {
-    const res = explainMobTarget(model, 'A Citadel of Stone Cityguard', '');
-    expect(res.candidates).toEqual(['cityguard', 'stone', 'citadel']);
-    expect(res.subject).toEqual(['citadel', 'stone', 'cityguard']);
-    expect(res.weak).toEqual([]);
+describe('mobTargetNn: 24-case luajit -joff golden parity vectors (src/assets/nn_mob_target.golden.json)', () => {
+  it('matches Lua candidates, subject, weak, and top-5 scores across all 24 golden vectors', () => {
+    expect(golden.version).toBe(2);
+    expect(golden.runtime).toBe(model.meta.runtime);
+    expect(golden.cases.length).toBe(24);
 
-    const byWord = new Map(res.tokens.map((t) => [t.word, t]));
-    expect(byWord.get('cityguard')!.emitProb).toBeCloseTo(0.999457, 3);
-    expect(byWord.get('stone')!.emitProb).toBeCloseTo(0.987303, 3);
-    expect(byWord.get('citadel')!.emitProb).toBeCloseTo(0.955331, 3);
-    expect(byWord.get('a')!.emitProb).toBeLessThan(0.002);
-    expect(byWord.get('of')!.emitProb).toBeLessThan(0.002);
-  });
+    for (const gc of golden.cases) {
+      const res = explainMobTarget(model, gc.name, gc.desc);
+      expect(res.candidates, `candidates mismatch on "${gc.name || gc.desc}"`).toEqual(gc.candidates);
+      expect(res.subject, `subject mismatch on "${gc.name || gc.desc}"`).toEqual(gc.subject);
+      expect(res.weak, `weak mismatch on "${gc.name || gc.desc}"`).toEqual(gc.weak);
 
-  it('Case 2 (dwarven minder, desc only): exact candidates, subject, weak, and dragon suppressed below tau', () => {
-    const res = explainMobTarget(
-      model,
-      '',
-      'A dwarven minder stomps around, grunting and occasionally petting a dragon in a perfunctory way.',
-    );
-    expect(res.candidates).toEqual(['minder', 'dwarven']);
-    expect(res.subject).toEqual(['dwarven', 'minder']);
-    expect(res.weak).toEqual([]);
-
-    const byWord = new Map(res.tokens.map((t) => [t.word, t]));
-    expect(byWord.get('minder')!.emitProb).toBeCloseTo(0.990457, 3);
-    expect(byWord.get('dwarven')!.emitProb).toBeCloseTo(0.960975, 3);
-    expect(byWord.get('dragon')!.emitProb).toBeCloseTo(0.15913, 3);
-    expect(byWord.get('dragon')!.emitted).toBe(false);
-  });
-
-  it('Case 3 (tired-looking dwarf, desc only): weak compound expansion tired <- tired-looking', () => {
-    const res = explainMobTarget(
-      model,
-      '',
-      'A tired-looking dwarf walks past you, looking for his children.',
-    );
-    expect(res.candidates).toEqual(['dwarf', 'tired', 'tired-looking']);
-    expect(res.subject).toEqual(['tired-looking', 'dwarf']);
-    expect(res.weak).toEqual(['tired-looking']);
-    expect(res.expansionSource).toEqual({ tired: 'tired-looking' });
-
-    const byWord = new Map(res.tokens.map((t) => [t.word, t]));
-    expect(byWord.get('dwarf')!.emitProb).toBeCloseTo(0.9974, 3);
-    expect(byWord.get('tired-looking')!.emitProb).toBeCloseTo(0.711318, 3);
-
-    const tiredRow = res.rankedEntries.find((r) => r.keyword === 'tired');
-    const weakRow = res.rankedEntries.find((r) => r.keyword === 'tired-looking');
-    expect(tiredRow?.kind).toBe('expansion');
-    expect(tiredRow?.sourceWord).toBe('tired-looking');
-    expect(weakRow?.kind).toBe('weak');
-  });
-
-  it('Case 4 (Dread Pirate Roberts, paired): exact candidates, robert <- roberts, and per-segment probs', () => {
-    const res = explainMobTarget(
-      model,
-      'The Dread Pirate Roberts',
-      'The Dread Pirate Roberts, well adept at everything, awaits to educate you.',
-    );
-    expect(res.candidates).toEqual(['pirate', 'roberts', 'robert', 'dread']);
-    expect(res.subject).toEqual(['dread', 'pirate', 'roberts']);
-    expect(res.weak).toEqual([]);
-    expect(res.expansionSource).toEqual({ robert: 'roberts' });
-
-    const nameDread = res.tokens.find((t) => t.seg === 'name' && t.word === 'dread')!;
-    const namePirate = res.tokens.find((t) => t.seg === 'name' && t.word === 'pirate')!;
-    const nameRoberts = res.tokens.find((t) => t.seg === 'name' && t.word === 'roberts')!;
-    const descRoberts = res.tokens.find((t) => t.seg === 'desc' && t.word === 'roberts')!;
-    const descAdept = res.tokens.find((t) => t.seg === 'desc' && t.word === 'adept')!;
-
-    expect(nameDread.emitProb).toBeCloseTo(0.994226, 3);
-    expect(namePirate.emitProb).toBeCloseTo(0.992127, 3);
-    expect(nameRoberts.emitProb).toBeCloseTo(0.913526, 3);
-    expect(descRoberts.emitProb).toBeCloseTo(0.944684, 3);
-    expect(descAdept.emitProb).toBeCloseTo(0.261793, 3);
-    expect(descAdept.emitted).toBe(false);
-  });
-
-  it('Case 5 (Shaman of the Marshlings, desc only): singular expansion marshling <- marshlings', () => {
-    const res = explainMobTarget(
-      model,
-      '',
-      'The Shaman of the Marshlings sits here, muttering words of power.',
-    );
-    expect(res.candidates).toEqual(['shaman', 'marshlings', 'marshling']);
-    expect(res.subject).toEqual(['shaman']);
-    expect(res.weak).toEqual([]);
-    expect(res.expansionSource).toEqual({ marshling: 'marshlings' });
-
-    const byWord = new Map(res.tokens.map((t) => [t.word, t]));
-    expect(byWord.get('shaman')!.emitProb).toBeCloseTo(0.994641, 3);
-    expect(byWord.get('marshlings')!.emitProb).toBeCloseTo(0.746469, 3);
+      const topTs = [...res.tokens]
+        .sort((a, b) => b.score - a.score)
+        .slice(0, gc.top_scores.length);
+      for (let i = 0; i < gc.top_scores.length; i++) {
+        const [expWord, expScore] = gc.top_scores[i];
+        expect(topTs[i]?.word, `top score word #${i} on "${gc.name || gc.desc}"`).toBe(expWord);
+        expect(topTs[i]?.score, `top score value #${i} on "${gc.name || gc.desc}"`).toBeCloseTo(expScore, 3);
+      }
+    }
   });
 });
 

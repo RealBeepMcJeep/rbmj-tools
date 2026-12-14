@@ -49,8 +49,8 @@ const PRESETS: SamplePreset[] = [
     focusWord: 'dragon',
     note: (
       <>
-        Desc only. <code className="mt-inl-code">dragon</code> reaches just 15.9% — the net reads it
-        as the thing being petted, not the mob, so it stays under τ.
+        Desc only. <code className="mt-inl-code">dragon</code> stays well under τ — the net reads
+        it as the thing being petted, not the mob.
       </>
     ),
   },
@@ -63,7 +63,7 @@ const PRESETS: SamplePreset[] = [
     focusWord: 'tired-looking',
     note: (
       <>
-        Desc only. <code className="mt-inl-code">tired-looking</code> clears τ at 71.1% but is a{' '}
+        Desc only. <code className="mt-inl-code">tired-looking</code> clears τ as a{' '}
         <em>weak</em> compound, so its stem <code className="mt-inl-code">tired</code> is expanded
         and ranked ahead of it.
       </>
@@ -78,9 +78,11 @@ const PRESETS: SamplePreset[] = [
     focusWord: 'adept',
     note: (
       <>
-        Paired. Name and desc agree, <code className="mt-inl-code">roberts</code> expands to
-        singular <code className="mt-inl-code">robert</code>, and{' '}
-        <code className="mt-inl-code">adept</code> (26.2%) just misses τ.
+        Paired. Name and desc agree on <code className="mt-inl-code">dread</code> /{' '}
+        <code className="mt-inl-code">pirate</code> / <code className="mt-inl-code">roberts</code>,{' '}
+        <code className="mt-inl-code">roberts</code> expands to singular{' '}
+        <code className="mt-inl-code">robert</code>, and{' '}
+        <code className="mt-inl-code">adept</code> trails as a fifth fallback.
       </>
     ),
   },
@@ -93,8 +95,8 @@ const PRESETS: SamplePreset[] = [
     focusWord: 'marshlings',
     note: (
       <>
-        Desc only. Plural <code className="mt-inl-code">marshlings</code> (74.6%) expands to
-        singular <code className="mt-inl-code">marshling</code>; only{' '}
+        Desc only. Plural <code className="mt-inl-code">marshlings</code> expands to singular{' '}
+        <code className="mt-inl-code">marshling</code>; only{' '}
         <code className="mt-inl-code">shaman</code> is a subject token.
       </>
     ),
@@ -497,7 +499,7 @@ export default function MobTargetTool() {
               <i
                 className={`mt-ms-dot${loadStatus === 'loading' ? ' loading' : loadStatus === 'error' ? ' error' : ''}`}
               />
-              nn_v9b_student_small.lua
+              {loaded ? `${loaded.model.meta.id}.lua` : 'nn_mob_target.lua'}
             </span>
             {loadStatus === 'ready' && loaded ? (
               <>
@@ -541,10 +543,10 @@ export default function MobTargetTool() {
           {loaded && showMeta && (
             <div className="mt-model-meta" id="mt-model-meta" data-testid="mob-target-meta">
               <span>
-                arch=<b>{loaded.model.meta.arch}</b>
+                runtime=<b>{loaded.model.meta.runtime}</b>
               </span>
               <span>
-                track=<b>{loaded.model.meta.track}</b>
+                regime=<b>{loaded.model.meta.regime}</b>
               </span>
               <span>
                 d=<b>{loaded.model.meta.d}</b>
@@ -570,6 +572,16 @@ export default function MobTargetTool() {
               <span>
                 qbits=<b>{loaded.model.meta.qbits}</b>
               </span>
+              {loaded.model.meta.built && (
+                <span>
+                  built=<b>{loaded.model.meta.built}</b>
+                </span>
+              )}
+              {loaded.model.meta.bodySha && (
+                <span>
+                  sha=<b>{loaded.model.meta.bodySha}</b>
+                </span>
+              )}
               {loaded.model.meta.git && (
                 <span>
                   git=<b>{loaded.model.meta.git}</b>

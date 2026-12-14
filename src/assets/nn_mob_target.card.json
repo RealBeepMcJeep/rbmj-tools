@@ -1,0 +1,47 @@
+{
+  "version": 2,
+  "id": "nn_v10_full_student",
+  "family": "nn",
+  "runtime": "pool@1",
+  "arch": "pool",
+  "regime": "student",
+  "params": 147387,
+  "file_kb": 336.4,
+  "top1": {
+    "name": 93.1,
+    "desc": 90.2,
+    "name_desc": 90.14,
+    "mean": 91.15
+  },
+  "census": {
+    "name": 96.19,
+    "desc": 83.59,
+    "name_desc": 94.0,
+    "mean": 91.26
+  },
+  "hold_hit1": {
+    "name": 80.55,
+    "desc": 68.51,
+    "name_desc": 78.85,
+    "mean": 75.97
+  },
+  "score_a": 86.13,
+  "items": {
+    "h1": 95.24,
+    "h5": 99.51
+  },
+  "core_ordinals": {
+    "passed": 46,
+    "total": 52
+  },
+  "warm_us": 350.25,
+  "timing_joff": {
+    "load_ms": 6.67,
+    "cold_us": 260.8,
+    "warm_us": 350.25,
+    "memo_us": 1.49,
+    "burst10_cold_ms": 7.97
+  },
+  "built": "2026-12-13",
+  "body_sha": "aaa4c42233ad"
+}
