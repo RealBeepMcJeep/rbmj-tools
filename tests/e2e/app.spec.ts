@@ -549,7 +549,7 @@ test('Mob Target NN: fetches and caches .lua model, runs presets & live typing, 
 
   // First visit to #/mob-target fetches the unmodified .lua asset once and caches it
   await page.goto('/#/mob-target');
-  await expect(page.getByTestId('mob-target-status')).toContainText('147,387 params');
+  await expect(page.getByTestId('mob-target-status')).toContainText('57,075 params');
   await expect(page.getByTestId('mob-target-cache-status')).toHaveText('Loaded & cached');
   expect(luaRequests.length).toBe(1);
 
@@ -600,7 +600,7 @@ test('Mob Target NN: fetches and caches .lua model, runs presets & live typing, 
   // Reload #/mob-target -> must serve .lua from Cache API with ZERO additional network requests
   const requestsBeforeReload = luaRequests.length;
   await page.reload();
-  await expect(page.getByTestId('mob-target-status')).toContainText('147,387 params');
+  await expect(page.getByTestId('mob-target-status')).toContainText('57,075 params');
   await expect(page.getByTestId('mob-target-cache-status')).toHaveText('Cached locally');
   expect(luaRequests.length).toBe(requestsBeforeReload);
 

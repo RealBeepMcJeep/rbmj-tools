@@ -42,32 +42,32 @@ const card = JSON.parse(readFileSync(CARD_PATH, 'utf8'));
 describe('mobTargetNn: Lua model parsing, v2 metadata & public hygiene', () => {
   it('parses nn_mob_target.lua dynamically with exact v2 metadata and zero private git SHA', () => {
     expect(model.meta.v).toBe(2);
-    expect(model.meta.id).toBe('nn_v10_full_student');
+    expect(model.meta.id).toBe('nn_v11b_student_small');
     expect(model.meta.runtime).toBe('pool@1');
     expect(model.meta.arch).toBe('pool');
     expect(model.meta.regime).toBe('student');
-    expect(model.meta.params).toBe(147387);
-    expect(model.meta.nonEmb).toBe(5307);
-    expect(model.meta.fileKb).toBeCloseTo(336.4, 1);
-    expect(model.d).toBe(24);
-    expect(model.h).toBe(24);
-    expect(model.h2).toBe(24);
+    expect(model.meta.params).toBe(57075);
+    expect(model.meta.nonEmb).toBe(2387);
+    expect(model.meta.fileKb).toBeCloseTo(143.1, 1);
+    expect(model.d).toBe(16);
+    expect(model.h).toBe(16);
+    expect(model.h2).toBe(16);
     expect(model.k).toBe(5);
-    expect(model.meta.vocab).toBe(4000);
+    expect(model.meta.vocab).toBe(2000);
     expect(model.meta.seed).toBe(3);
     expect(model.meta.qbits).toBe('13');
     expect(model.meta.git).toBe('');
     expect(model.meta.bodySha).toBe(golden.body_sha);
     expect(card.body_sha).toBe(model.meta.bodySha);
     expect(card.params).toBe(model.meta.params);
-    expect(model.tau).toBeCloseTo(0.35, 4);
-    expect(model.VI.size).toBe(4000);
+    expect(model.tau).toBeCloseTo(0.45, 4);
+    expect(model.VI.size).toBe(2000);
     expect(model.stopWords.has('the')).toBe(true);
     expect(model.stopWords.has('of')).toBe(true);
-    expect(model.E0.length).toBeGreaterThan(4000 * 24);
-    expect(model.CW.length).toBe(24 * 24 * 5);
-    expect(model.FW.length).toBe(24 * 96);
-    expect(model.OW.length).toBe(3 * 24);
+    expect(model.E0.length).toBeGreaterThan(2000 * 16);
+    expect(model.CW.length).toBe(16 * 16 * 5);
+    expect(model.FW.length).toBe(16 * 64);
+    expect(model.OW.length).toBe(3 * 16);
     expect(model.OB.length).toBe(3);
   });
 
@@ -96,7 +96,7 @@ describe('mobTargetNn: Lua model parsing, v2 metadata & public hygiene', () => {
       /^local CB = decode\("([^"]+)",/m,
       'local CB = decode("PP",',
     );
-    expect(() => parseMobTargetModel(truncatedCb)).toThrow(/tensor CB length 1 does not match expected 24/);
+    expect(() => parseMobTargetModel(truncatedCb)).toThrow(/tensor CB length 1 does not match expected 16/);
   });
 });
 

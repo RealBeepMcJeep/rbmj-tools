@@ -1,47 +1,47 @@
 {
   "version": 2,
-  "id": "nn_v10_full_student",
+  "id": "nn_v11b_student_small",
   "family": "nn",
   "runtime": "pool@1",
   "arch": "pool",
   "regime": "student",
-  "params": 147387,
-  "file_kb": 336.4,
+  "params": 57075,
+  "file_kb": 143.1,
   "top1": {
-    "name": 93.1,
-    "desc": 90.2,
-    "name_desc": 90.14,
-    "mean": 91.15
+    "name": 95.44,
+    "desc": 91.97,
+    "name_desc": 91.89,
+    "mean": 93.1
   },
   "census": {
-    "name": 96.19,
-    "desc": 83.59,
-    "name_desc": 94.0,
-    "mean": 91.26
+    "name": 96.04,
+    "desc": 83.34,
+    "name_desc": 93.91,
+    "mean": 91.09
   },
   "hold_hit1": {
-    "name": 80.55,
-    "desc": 68.51,
-    "name_desc": 78.85,
-    "mean": 75.97
+    "name": 83.3,
+    "desc": 70.07,
+    "name_desc": 81.92,
+    "mean": 78.43
   },
-  "score_a": 86.13,
+  "score_a": 87.54,
   "items": {
-    "h1": 95.24,
-    "h5": 99.51
+    "h1": 94.61,
+    "h5": 99.56
   },
   "core_ordinals": {
-    "passed": 46,
+    "passed": 44,
     "total": 52
   },
-  "warm_us": 350.25,
+  "warm_us": 188.62,
   "timing_joff": {
-    "load_ms": 6.67,
-    "cold_us": 260.8,
-    "warm_us": 350.25,
-    "memo_us": 1.49,
-    "burst10_cold_ms": 7.97
+    "load_ms": 2.83,
+    "cold_us": 135.36,
+    "warm_us": 188.62,
+    "memo_us": 1.46,
+    "burst10_cold_ms": 5.838
   },
   "built": "2026-12-13",
-  "body_sha": "aaa4c42233ad"
+  "body_sha": "addf2bf7e747"
 }

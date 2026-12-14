@@ -1,16 +1,16 @@
 {
   "version": 2,
-  "id": "nn_v10_full_student",
+  "id": "nn_v11b_student_small",
   "runtime": "pool@1",
   "arch": "pool",
-  "body_sha": "aaa4c42233ad",
+  "body_sha": "addf2bf7e747",
   "cases": [
     {
       "name": "A Citadel of Stone Cityguard",
       "desc": "",
       "candidates": [
-        "cityguard",
         "citadel",
+        "cityguard",
         "stone"
       ],
       "subject": [
@@ -19,24 +19,24 @@
       "weak": [],
       "top_scores": [
         [
-          "cityguard",
-          4.2821
+          "citadel",
+          3.7159
         ],
         [
-          "citadel",
-          4.2716
+          "cityguard",
+          3.2615
         ],
         [
           "stone",
-          4.0603
+          2.5954
         ],
         [
           "of",
-          -14.0023
+          -11.5496
         ],
         [
           "a",
-          -17.2018
+          -15.2975
         ]
       ]
     },
@@ -53,23 +53,23 @@
       "top_scores": [
         [
           "guard",
-          4.3497
+          4.1289
         ],
         [
           "smirk",
-          -1.8129
+          -1.3664
         ],
         [
           "face",
-          -2.1166
-        ],
-        [
-          "his",
-          -7.7321
+          -1.7603
         ],
         [
           "stands",
-          -8.9077
+          -4.0494
+        ],
+        [
+          "with",
+          -6.4862
         ]
       ]
     },
@@ -77,38 +77,36 @@
       "name": "A Citadel of Stone Cityguard",
       "desc": "A guard stands here with a smirk on his face.",
       "candidates": [
-        "stone",
-        "cityguard",
         "citadel",
-        "guard"
+        "cityguard",
+        "guard",
+        "stone"
       ],
       "subject": [
         "citadel",
-        "stone",
-        "cityguard",
         "guard"
       ],
       "weak": [],
       "top_scores": [
         [
-          "stone",
-          4.6876
+          "citadel",
+          4.6125
         ],
         [
           "cityguard",
-          4.6536
-        ],
-        [
-          "citadel",
-          4.5949
+          3.8797
         ],
         [
           "guard",
-          4.5724
+          3.6611
+        ],
+        [
+          "stone",
+          2.7455
         ],
         [
           "smirk",
-          -2.0668
+          -1.8951
         ]
       ]
     },
@@ -127,23 +125,23 @@
       "top_scores": [
         [
           "neris",
-          4.7427
+          4.1936
         ],
         [
           "neris",
-          4.724
+          4.1917
         ],
         [
           "captain",
-          4.6461
+          4.1287
         ],
         [
           "captain",
-          4.6416
+          3.7771
         ],
         [
           "wet",
-          0.1306
+          0.2765
         ]
       ]
     },
@@ -164,23 +162,23 @@
       "top_scores": [
         [
           "cypriana",
-          4.3497
+          4.1744
         ],
         [
           "priestess",
-          4.0776
+          3.4495
         ],
         [
           "high",
-          3.7788
+          2.8012
         ],
         [
           "rests",
-          -5.7331
+          -5.6231
         ],
         [
           "here",
-          -9.83
+          -13.0803
         ]
       ]
     },
@@ -192,6 +190,7 @@
         "fyrne"
       ],
       "subject": [
+        "dr",
         "fyrne",
         "oribror"
       ],
@@ -199,15 +198,15 @@
       "top_scores": [
         [
           "oribror",
-          4.3619
+          3.1167
         ],
         [
           "fyrne",
-          4.2962
+          2.5874
         ],
         [
           "dr",
-          0.3722
+          0.3291
         ]
       ]
     },
@@ -226,15 +225,15 @@
       "top_scores": [
         [
           "conan",
-          4.3368
+          4.0842
         ],
         [
           "barbarian",
-          4.2148
+          2.9474
         ],
         [
           "the",
-          -12.3517
+          -11.0858
         ]
       ]
     },
@@ -246,30 +245,29 @@
         "gray"
       ],
       "subject": [
-        "gray",
-        "badger"
+        "gray"
       ],
       "weak": [],
       "top_scores": [
         [
           "badger",
-          4.256
+          2.7788
         ],
         [
           "gray",
-          3.7721
+          2.1769
         ],
         [
           "pillar",
-          1.6704
+          1.088
         ],
         [
           "crouching",
-          0.2268
+          0.6383
         ],
         [
           "beside",
-          -4.0632
+          -1.7303
         ]
       ]
     },
@@ -290,23 +288,23 @@
       "top_scores": [
         [
           "man",
-          4.4032
+          3.998
         ],
         [
           "little",
-          3.8356
+          2.4231
         ],
         [
           "short",
-          3.1183
+          1.4016
         ],
         [
           "satisfied",
-          -0.0054
+          -0.5353
         ],
         [
           "smirk",
-          -1.4831
+          -1.4135
         ]
       ]
     },
@@ -315,9 +313,9 @@
       "desc": "Exhausted, Golothian, the giant woodsman, waits patiently.",
       "candidates": [
         "golothian",
-        "exhausted",
+        "woodsman",
         "giant",
-        "woodsman"
+        "exhausted"
       ],
       "subject": [
         "exhausted",
@@ -327,23 +325,23 @@
       "top_scores": [
         [
           "golothian",
-          4.3485
-        ],
-        [
-          "exhausted",
-          4.1325
-        ],
-        [
-          "giant",
-          3.7759
+          3.7088
         ],
         [
           "woodsman",
-          3.6217
+          2.8861
+        ],
+        [
+          "giant",
+          2.4783
+        ],
+        [
+          "exhausted",
+          2.4055
         ],
         [
           "waits",
-          -2.1448
+          -2.9363
         ]
       ]
     },
@@ -353,8 +351,8 @@
       "candidates": [
         "ponies",
         "pony",
-        "wild",
-        "herd"
+        "herd",
+        "wild"
       ],
       "subject": [
         "herd",
@@ -365,23 +363,23 @@
       "top_scores": [
         [
           "ponies",
-          4.6329
-        ],
-        [
-          "wild",
-          4.28
+          3.7249
         ],
         [
           "herd",
-          4.1871
+          3.1841
+        ],
+        [
+          "wild",
+          2.9617
         ],
         [
           "of",
-          -11.9329
+          -11.1145
         ],
         [
           "a",
-          -18.7693
+          -14.5776
         ]
       ]
     },
@@ -400,23 +398,23 @@
       "top_scores": [
         [
           "servant",
-          4.3512
+          3.9131
         ],
         [
           "wizard",
-          4.1376
+          3.31
         ],
         [
           "dark",
-          3.6497
+          2.4256
         ],
         [
           "the",
-          -11.6681
+          -7.3898
         ],
         [
-          "a",
-          -19.3751
+          "of",
+          -12.1892
         ]
       ]
     },
@@ -437,15 +435,15 @@
       "top_scores": [
         [
           "ranger",
-          4.3339
+          3.7945
         ],
         [
           "half-elf",
-          4.0531
+          2.7957
         ],
         [
           "a",
-          -17.9593
+          -13.7382
         ]
       ]
     },
@@ -453,10 +451,10 @@
       "name": "A small wood-sprite",
       "desc": "",
       "candidates": [
-        "small",
         "wood",
         "wood-sprite",
-        "sprite"
+        "sprite",
+        "small"
       ],
       "subject": [
         "small",
@@ -465,16 +463,16 @@
       "weak": [],
       "top_scores": [
         [
-          "small",
-          4.285
+          "wood-sprite",
+          3.2275
         ],
         [
-          "wood-sprite",
-          4.2496
+          "small",
+          2.7215
         ],
         [
           "a",
-          -20.5123
+          -13.7215
         ]
       ]
     },
@@ -496,23 +494,23 @@
       "top_scores": [
         [
           "dwarf",
-          4.3497
+          4.3187
         ],
         [
           "tired-looking",
-          3.2617
+          2.24
         ],
         [
           "children",
-          -1.3673
+          -2.9823
         ],
         [
-          "you",
-          -7.0966
+          "past",
+          -3.7296
         ],
         [
           "walks",
-          -8.2549
+          -5.2945
         ]
       ]
     },
@@ -520,8 +518,8 @@
       "name": "Edrin's Shade",
       "desc": "",
       "candidates": [
-        "shade",
-        "edrin"
+        "edrin",
+        "shade"
       ],
       "subject": [
         "edrin",
@@ -530,12 +528,12 @@
       "weak": [],
       "top_scores": [
         [
-          "shade",
-          4.3445
+          "edrin",
+          3.4415
         ],
         [
-          "edrin",
-          4.2896
+          "shade",
+          3.0333
         ]
       ]
     },
@@ -544,8 +542,7 @@
       "desc": "A snowman recruit is training to be a soldier here.",
       "candidates": [
         "recruit",
-        "snowman",
-        "soldier"
+        "snowman"
       ],
       "subject": [
         "snowman",
@@ -555,23 +552,23 @@
       "top_scores": [
         [
           "recruit",
-          4.3123
+          4.2382
         ],
         [
           "snowman",
-          4.1208
+          3.329
         ],
         [
           "soldier",
-          3.028
+          1.3578
         ],
         [
           "training",
-          -3.8227
+          -3.6925
         ],
         [
-          "here",
-          -9.3515
+          "be",
+          -6.9409
         ]
       ]
     },
@@ -579,8 +576,8 @@
       "name": "A.R.C. Sentinel",
       "desc": "",
       "candidates": [
-        "arc",
-        "sentinel"
+        "sentinel",
+        "arc"
       ],
       "subject": [
         "arc",
@@ -589,12 +586,12 @@
       "weak": [],
       "top_scores": [
         [
-          "arc",
-          4.3146
+          "sentinel",
+          3.3301
         ],
         [
-          "sentinel",
-          4.292
+          "arc",
+          3.0697
         ]
       ]
     },
@@ -605,7 +602,8 @@
         "golem",
         "aura",
         "white",
-        "crystal"
+        "crystal",
+        "red"
       ],
       "subject": [
         "white",
@@ -618,23 +616,23 @@
       "top_scores": [
         [
           "golem",
-          4.8447
+          4.6708
         ],
         [
           "aura",
-          4.8333
+          4.3695
         ],
         [
           "aura",
-          4.7855
-        ],
-        [
-          "golem",
-          4.7675
+          4.3381
         ],
         [
           "white",
-          4.7376
+          4.3038
+        ],
+        [
+          "golem",
+          3.839
         ]
       ]
     },
@@ -643,8 +641,7 @@
       "desc": "A filthy man stands here, dressed as a hermit.",
       "candidates": [
         "man",
-        "filthy",
-        "hermit"
+        "filthy"
       ],
       "subject": [
         "filthy",
@@ -654,23 +651,23 @@
       "top_scores": [
         [
           "man",
-          4.2802
+          4.2812
         ],
         [
           "filthy",
-          3.9708
+          2.9869
         ],
         [
           "hermit",
-          3.514
+          1.7023
         ],
         [
           "dressed",
-          -6.3374
+          -5.2009
         ],
         [
-          "here",
-          -6.5457
+          "stands",
+          -6.4429
         ]
       ]
     },
@@ -679,8 +676,8 @@
       "desc": "",
       "candidates": [
         "warrior",
-        "fox",
-        "tribe"
+        "tribe",
+        "fox"
       ],
       "subject": [
         "warrior"
@@ -689,23 +686,23 @@
       "top_scores": [
         [
           "warrior",
-          4.3264
-        ],
-        [
-          "fox",
-          4.1848
+          3.9136
         ],
         [
           "tribe",
-          4.1288
+          3.0096
+        ],
+        [
+          "fox",
+          2.7141
         ],
         [
           "the",
-          -9.8851
+          -7.3295
         ],
         [
           "of",
-          -20.9305
+          -10.563
         ]
       ]
     },
@@ -722,7 +719,7 @@
       "top_scores": [
         [
           "o'malley",
-          4.2261
+          3.6321
         ]
       ]
     },
@@ -739,23 +736,23 @@
       "top_scores": [
         [
           "ox",
-          4.6342
+          4.1152
         ],
         [
           "ox",
-          4.6129
+          4.0256
         ],
         [
           "grazes",
-          -2.7939
+          -5.7189
         ],
         [
           "here",
-          -6.165
+          -7.8292
         ],
         [
           "an",
-          -13.4089
+          -13.7815
         ]
       ]
     },

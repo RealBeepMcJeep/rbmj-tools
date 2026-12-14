@@ -49,8 +49,10 @@ const PRESETS: SamplePreset[] = [
     focusWord: 'dragon',
     note: (
       <>
-        Desc only. <code className="mt-inl-code">dragon</code> stays well under τ — the net reads
-        it as the thing being petted, not the mob.
+        Desc only. <code className="mt-inl-code">minder</code> and{' '}
+        <code className="mt-inl-code">dwarven</code> lead as subject tokens;{' '}
+        <code className="mt-inl-code">dragon</code> (being petted) trails behind as a non-subject
+        fallback.
       </>
     ),
   },
@@ -82,7 +84,7 @@ const PRESETS: SamplePreset[] = [
         <code className="mt-inl-code">pirate</code> / <code className="mt-inl-code">roberts</code>,{' '}
         <code className="mt-inl-code">roberts</code> expands to singular{' '}
         <code className="mt-inl-code">robert</code>, and{' '}
-        <code className="mt-inl-code">adept</code> trails as a fifth fallback.
+        <code className="mt-inl-code">adept</code> falls just below τ.
       </>
     ),
   },
